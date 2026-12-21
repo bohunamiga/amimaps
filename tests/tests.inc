@@ -48,3 +48,7 @@ T_RUN(test_store_compose_parent);
 T_RUN(test_store_compose_children);
 T_RUN(test_store_compose_checker);
 T_RUN(test_store_stale_zoom);
+T_RUN(test_xml_tokens);
+T_RUN(test_xml_attr_quotes);
+T_RUN(test_xml_bom_prefix);
+T_RUN(test_xml_truncated);
