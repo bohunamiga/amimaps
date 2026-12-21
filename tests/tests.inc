@@ -1,1 +1,12 @@
 T_RUN(test_user_agent);
+T_RUN(test_geo_roundtrip);
+T_RUN(test_geo_corners);
+T_RUN(test_tile_wrap);
+T_RUN(test_view_pan_wraps_x);
+T_RUN(test_view_pan_clamps_pole);
+T_RUN(test_view_small_world_centred);
+T_RUN(test_view_zoom_keeps_point);
+T_RUN(test_view_zoom_limits);
+T_RUN(test_view_wanted_order);
+T_RUN(test_view_wanted_zoom0);
+T_RUN(test_view_grid9_count);
