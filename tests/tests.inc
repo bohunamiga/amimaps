@@ -82,3 +82,6 @@ T_RUN(test_overlay_clip);
 T_RUN(test_overlay_antimeridian);
 T_RUN(test_overlay_hit);
 T_RUN(test_overlay_wpt_and_sel);
+T_RUN(test_doc_save_load);
+T_RUN(test_doc_load_errors);
+T_RUN(test_overlay_dense_vertices);

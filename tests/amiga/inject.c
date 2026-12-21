@@ -4,7 +4,7 @@
      Inject CLICK X Y            left click there
      Inject DCLICK X Y           double click
      Inject DRAG X1 Y1 X2 Y2 N   press at (X1, Y1), move in N steps to (X2, Y2), release
-     Inject KEY CODE             raw key down + up (hex or decimal, e.g. 0x7A = wheel up)
+     Inject KEY CODE [QUAL]      raw key down + up (hex or decimal, e.g. 0x7A = wheel up; QUAL 0x80 = right Amiga)
 */
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,11 +52,12 @@ static void button(int down)
     send(&ie);
 }
 
-static void key(int code)
+static void key(int code, int qual)
 {
     struct InputEvent ie;
     memset(&ie, 0, sizeof ie);
     ie.ie_Class = IECLASS_RAWKEY;
+    ie.ie_Qualifier = qual;
     ie.ie_Code = code;
     send(&ie);
     ie.ie_Code = code | IECODE_UP_PREFIX;
@@ -85,7 +86,7 @@ int main(int argc, char **argv)
         pos(x1, y1); Delay(2); button(1);
         for (i = 1; i <= n; i++) { Delay(1); pos(x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n); }
         Delay(2); button(0);
-    } else if (!strcmp(argv[1], "KEY") && argc == 3) key((int)strtol(argv[2], NULL, 0));
+    } else if (!strcmp(argv[1], "KEY") && argc >= 3) key((int)strtol(argv[2], NULL, 0), argc > 3 ? (int)strtol(argv[3], NULL, 0) : 0);
     else { printf("Inject: bad arguments\n"); rc = 5; }
     CloseDevice((struct IORequest *)io);
     DeleteIORequest((struct IORequest *)io);

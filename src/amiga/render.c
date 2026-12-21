@@ -33,7 +33,7 @@ static uint8_t *chip;      /* chip RAM, 8 contiguous planes of one band */
 static LONG pens[64];
 static int npens;
 static uint8_t bg, grey_a, grey_b;
-static char status[96];
+static char status[128];
 static const am_gpx *gpx;
 static int gpx_line = -1, gpx_pt = -1;
 static am_overlay_pens opens;

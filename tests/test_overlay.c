@@ -95,3 +95,27 @@ void test_overlay_wpt_and_sel(void)
     am_gpx_free(&g);
     am_overlay_free();
 }
+
+void test_overlay_dense_vertices(void)
+{
+    am_gpx g;
+    am_view v;
+    am_pt p;
+    int l, k, line_px = 0;
+    uint8_t *px = calloc(200, 100);
+    am_gpx_init(&g);
+    l = am_gpx_line_new(&g, AM_LINE_TRK, 0);
+    memset(&p, 0, sizeof p);
+    for (k = 0; k < 100; k++) {   /* 100 points along ~40 px: a vertex box at each would hide the line */
+        am_gpx_pt_set(&p, 52, 21 + k * 0.00002);
+        am_gpx_pts_replace(&g, l, k, 0, &p, 1);
+    }
+    view_at(&v, 52, 21.001, 15, 200, 100);
+    am_overlay_invalidate();
+    am_overlay_draw(&g, &v, 0, 0, 200, 100, px, 200, &pens, l, -1);
+    for (k = 0; k < 200 * 100; k++) line_px += px[k] == 5;
+    T_ASSERT(line_px > 20);   /* the selected-line colour still shows */
+    free(px);
+    am_gpx_free(&g);
+    am_overlay_free();
+}

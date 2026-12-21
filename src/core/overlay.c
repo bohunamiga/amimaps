@@ -157,12 +157,17 @@ void am_overlay_draw(const am_gpx *g, const am_view *v, int x0, int y0, int w, i
                 y = ny;
             }
         }
-        if (i == sel_line)   /* vertices of the selected line */
+        if (i == sel_line) {   /* vertices of the selected line, only where they stand apart */
+            int32_t lx = 0, ly = 0;
+            int any = 0;
             for (ch = 0; ch < l->n; ch++) {
                 int32_t x, y;
                 am_overlay_screen(v, &l->pts[ch].w, &x, &y);
+                if (any && abs(x - lx) < 6 && abs(y - ly) < 6) continue;
+                any = 1; lx = x; ly = y;
                 if (y >= y0 - 2 && y < y0 + h + 2) box(&c, x, y, 1, pens->outline, 1);
             }
+        }
     }
     for (i = 0; i < g->n; i++) {
         const am_line *l = &g->lines[i];

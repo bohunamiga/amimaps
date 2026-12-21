@@ -33,3 +33,50 @@ uint32_t am_ms(void)
     GetSysTime(&tv);
     return (uint32_t)(tv.tv_secs * 1000u + tv.tv_micro / 1000u);
 }
+
+#include <stdlib.h>
+#include <dos/dos.h>
+
+struct am_file { BPTR fh; int failed; };
+
+am_file *am_fopen(const char *path, int write)
+{
+    am_file *f = malloc(sizeof *f);
+    if (!f) return NULL;
+    f->failed = 0;
+    f->fh = Open((CONST_STRPTR)path, write ? MODE_NEWFILE : MODE_OLDFILE);
+    if (!f->fh) { free(f); return NULL; }
+    return f;
+}
+
+long am_fread(am_file *f, void *buf, long n) { return Read(f->fh, buf, n); }
+
+long am_fwrite(am_file *f, const void *buf, long n)
+{
+    if (Write(f->fh, (APTR)buf, n) != n) { f->failed = 1; return -1; }
+    return n;
+}
+
+int am_fseek(am_file *f, long pos) { return Seek(f->fh, pos, OFFSET_BEGINNING) < 0 ? -1 : 0; }
+
+long am_fsize(am_file *f)
+{
+    long cur = Seek(f->fh, 0, OFFSET_END), end = Seek(f->fh, cur, OFFSET_BEGINNING);
+    return end;
+}
+
+int am_fclose(am_file *f)
+{
+    int ok;
+    if (!f) return -1;
+    ok = Close(f->fh) && !f->failed;
+    free(f);
+    return ok ? 0 : -1;
+}
+
+/* Rename() does not replace an existing file on AmigaOS: delete the old one first. */
+int am_freplace(const char *tmp, const char *path)
+{
+    DeleteFile((CONST_STRPTR)path);
+    return Rename((CONST_STRPTR)tmp, (CONST_STRPTR)path) ? 0 : -1;
+}

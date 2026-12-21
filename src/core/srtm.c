@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "core/srtm.h"
+#include "core/platform.h"
 
 #define NROWS 64
 #define VOID_SAMPLE (-32768)
@@ -11,7 +12,7 @@ typedef struct { int key_lat, key_lon, row; int16_t *v; unsigned age; } row_slot
 
 struct am_srtm {
     char dir[256];
-    FILE *f;
+    am_file *f;
     int lat0, lon0, open_tried;   /* tile of f */
     int size;                     /* samples per row, 0 if the tile has no file */
     row_slot rows[NROWS];
@@ -31,7 +32,7 @@ void am_srtm_close(am_srtm *s)
 {
     int i;
     if (!s) return;
-    if (s->f) fclose(s->f);
+    if (s->f) am_fclose(s->f);
     for (i = 0; i < NROWS; i++) free(s->rows[i].v);
     free(s);
 }
@@ -52,21 +53,20 @@ static int use_tile(am_srtm *s, int lat0, int lon0)
     long len;
     int lower;
     if (s->lat0 == lat0 && s->lon0 == lon0) return s->size;
-    if (s->f) fclose(s->f);
+    if (s->f) am_fclose(s->f);
     s->f = NULL;
     s->lat0 = lat0;
     s->lon0 = lon0;
     s->size = 0;
     for (lower = 0; lower < 2 && !s->f; lower++) {
         tile_name(s, lat0, lon0, lower, path, sizeof path);
-        s->f = fopen(path, "rb");
+        s->f = am_fopen(path, 0);
     }
     if (!s->f) return 0;
-    fseek(s->f, 0, SEEK_END);
-    len = ftell(s->f);
+    len = am_fsize(s->f);
     if (len == 3601L * 3601 * 2) s->size = 3601;
     else if (len == 1201L * 1201 * 2) s->size = 1201;
-    else { fclose(s->f); s->f = NULL; }
+    else { am_fclose(s->f); s->f = NULL; }
     return s->size;
 }
 
@@ -89,7 +89,7 @@ static const int16_t *get_row(am_srtm *s, int row)
     slot->key_lat = 9999;   /* invalid until read */
     {
         unsigned char *b = (unsigned char *)slot->v;
-        if (fseek(s->f, (long)row * s->size * 2, SEEK_SET) || fread(b, 2, s->size, s->f) != (size_t)s->size) return NULL;
+        if (am_fseek(s->f, (long)row * s->size * 2) || am_fread(s->f, b, (long)s->size * 2) != (long)s->size * 2) return NULL;
         for (i = s->size - 1; i >= 0; i--) slot->v[i] = (int16_t)(b[2 * i] << 8 | b[2 * i + 1]);
     }
     slot->key_lat = s->lat0;

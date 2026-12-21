@@ -11,6 +11,8 @@
 #include <proto/intuition.h>
 #include <proto/gadtools.h>
 #include <proto/graphics.h>
+#include <workbench/startup.h>
+#include <devices/inputevent.h>
 #include "core/version.h"
 #include "core/geo.h"
 #include "core/view.h"
@@ -20,6 +22,9 @@
 #include "core/queue.h"
 #include "amiga/fetcher.h"
 #include "amiga/render.h"
+#include "amiga/ui.h"
+#include "core/doc.h"
+#include "core/overlay.h"
 
 unsigned long __stack = 65536;   /* swapped in by libnix (see Makefile) */
 static const char version[] __attribute__((used)) = "$VER: AmiMaps " AM_VERSION " (22.12.2026)";
@@ -37,14 +42,44 @@ static int timer_busy;
 static uint32_t disk_ms[20];
 static int disk_n;
 
+enum { M_OPEN = 1, M_SAVE, M_SAVEAS, M_QUIT, M_UNDO, M_REDO, M_DELETE, M_SPLIT, M_JOIN, M_WPT,
+       M_ZIN, M_ZOUT, M_FIT, M_MODE /* + mode */ };
+enum { MODE_PAN, MODE_SELECT, MODE_APPEND, MODE_NEWTRK, MODE_NEWRTE, MODE_WPT, NMODES };
+static const char *const mode_names[NMODES] = { "pan", "select", "add points", "new track", "new route", "waypoint" };
+
+#define MX(k) (0x3F & ~(1 << (k)))
 static struct NewMenu menu_def[] = {
     { NM_TITLE, (STRPTR)"Project", 0, 0, 0, 0 },
-    { NM_ITEM, (STRPTR)"Quit", (STRPTR)"Q", 0, 0, 0 },
+    { NM_ITEM, (STRPTR)"Open...", (STRPTR)"O", 0, 0, (APTR)M_OPEN },
+    { NM_ITEM, (STRPTR)"Save", (STRPTR)"S", 0, 0, (APTR)M_SAVE },
+    { NM_ITEM, (STRPTR)"Save as...", (STRPTR)"A", 0, 0, (APTR)M_SAVEAS },
+    { NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
+    { NM_ITEM, (STRPTR)"Quit", (STRPTR)"Q", 0, 0, (APTR)M_QUIT },
+    { NM_TITLE, (STRPTR)"Edit", 0, 0, 0, 0 },
+    { NM_ITEM, (STRPTR)"Undo", (STRPTR)"Z", 0, 0, (APTR)M_UNDO },
+    { NM_ITEM, (STRPTR)"Redo", (STRPTR)"Y", 0, 0, (APTR)M_REDO },
+    { NM_ITEM, (STRPTR)"Delete point", 0, 0, 0, (APTR)M_DELETE },
+    { NM_ITEM, (STRPTR)"Split track here", 0, 0, 0, (APTR)M_SPLIT },
+    { NM_ITEM, (STRPTR)"Join with next track", 0, 0, 0, (APTR)M_JOIN },
+    { NM_ITEM, (STRPTR)"Waypoint name...", (STRPTR)"N", 0, 0, (APTR)M_WPT },
     { NM_TITLE, (STRPTR)"View", 0, 0, 0, 0 },
-    { NM_ITEM, (STRPTR)"Zoom in", (STRPTR)"+", 0, 0, 0 },
-    { NM_ITEM, (STRPTR)"Zoom out", (STRPTR)"-", 0, 0, 0 },
+    { NM_ITEM, (STRPTR)"Zoom in", (STRPTR)"+", 0, 0, (APTR)M_ZIN },
+    { NM_ITEM, (STRPTR)"Zoom out", (STRPTR)"-", 0, 0, (APTR)M_ZOUT },
+    { NM_ITEM, (STRPTR)"Show whole track", (STRPTR)"W", 0, 0, (APTR)M_FIT },
+    { NM_TITLE, (STRPTR)"Mode", 0, 0, 0, 0 },
+    { NM_ITEM, (STRPTR)"F1 Pan map", 0, CHECKIT | CHECKED, MX(0), (APTR)(M_MODE + 0) },
+    { NM_ITEM, (STRPTR)"F2 Select and move", 0, CHECKIT, MX(1), (APTR)(M_MODE + 1) },
+    { NM_ITEM, (STRPTR)"F3 Add points to track", 0, CHECKIT, MX(2), (APTR)(M_MODE + 2) },
+    { NM_ITEM, (STRPTR)"F4 Draw new track", 0, CHECKIT, MX(3), (APTR)(M_MODE + 3) },
+    { NM_ITEM, (STRPTR)"F5 Draw new route", 0, CHECKIT, MX(4), (APTR)(M_MODE + 4) },
+    { NM_ITEM, (STRPTR)"F6 Add waypoint", 0, CHECKIT, MX(5), (APTR)(M_MODE + 5) },
     { NM_END, 0, 0, 0, 0, 0 }
 };
+
+static am_doc doc;
+static struct Menu *menus;
+static int mode = MODE_PAN;
+static char title[160];
 
 static void view_load(double *lat, double *lon, LONG *zoom)
 {
@@ -61,25 +96,27 @@ static void view_save(void)
 {
     am_wpt c;
     double lat, lon;
-    FILE *f = fopen(VIEW_FILE, "w");
+    char b[64];
+    am_file *f = am_fopen(VIEW_FILE, 1);
     if (!f) return;
     c.x = view.cx; c.y = view.cy;
     am_world_to_geo(&c, &lat, &lon);
-    fprintf(f, "%.6f %.6f %d\n", lat, lon, view.zoom);
-    fclose(f);
+    snprintf(b, sizeof b, "%.6f %.6f %d\n", lat, lon, view.zoom);
+    am_fwrite(f, b, (long)strlen(b));
+    am_fclose(f);
 }
 
 static void show_status(void)
 {
-    char s[96];
+    char s[128];
     am_wpt c;
     double lat, lon;
     c.x = view.cx; c.y = view.cy;
     am_world_to_geo(&c, &lat, &lon);
     if (am_fetch_offline())
-        snprintf(s, sizeof s, "%.4f %.4f  z=%d  offline", lat, lon, view.zoom);
+        snprintf(s, sizeof s, "%.4f %.4f  z=%d  offline  %s", lat, lon, view.zoom, mode_names[mode]);
     else
-        snprintf(s, sizeof s, "%.4f %.4f  z=%d  queue=%d", lat, lon, view.zoom, am_fetch_pending());
+        snprintf(s, sizeof s, "%.4f %.4f  z=%d  queue=%d  %s", lat, lon, view.zoom, am_fetch_pending(), mode_names[mode]);
     am_render_status(s);
 }
 
@@ -209,29 +246,310 @@ static void pan(int dx, int dy)
     view_changed();
 }
 
-int main(void)
+/* ---- GPX document ---- */
+
+static void update_title(void)
 {
-    static const char tmpl[] = "LAT/K,LON/K,ZOOM/K/N,OFFLINE/S,BENCH/S";
-    LONG args[5] = { 0, 0, 0, 0, 0 };
+    snprintf(title, sizeof title, "AmiMaps %s - %s%s", AM_VERSION, am_doc_name(&doc), am_edit_dirty(doc.e) ? " *" : "");
+    if (!doc.path[0] && !doc.g.n) snprintf(title, sizeof title, "AmiMaps %s", AM_VERSION);
+    SetWindowTitles(win, (CONST_STRPTR)title, (CONST_STRPTR)-1);
+}
+
+static void fix_selection(void)
+{
+    if (doc.sel_line >= doc.g.n) doc.sel_line = doc.sel_pt = -1;
+    if (doc.sel_line >= 0 && doc.sel_pt >= doc.g.lines[doc.sel_line].n) doc.sel_pt = doc.g.lines[doc.sel_line].n - 1;
+}
+
+/* After every change of the document or the selection. */
+static void doc_changed(void)
+{
+    fix_selection();
+    am_overlay_invalidate();
+    am_render_set_gpx(&doc.g, doc.sel_line, doc.sel_pt);
+    am_render_all(&view, &store);
+    update_title();
+    show_status();
+}
+
+static void message(const char *text)
+{
+    am_ui_ask(win, "AmiMaps", text, "OK");
+}
+
+static int do_save(int as)
+{
+    char path[256], err[96];
+    strcpy(path, doc.path);
+    if ((as || !path[0]) && !am_ui_file(win, "Save GPX file", 1, 0, path, sizeof path)) return 0;
+    am_ui_busy(win, 1);
+    if (am_doc_save(&doc, path, err, sizeof err)) {
+        am_ui_busy(win, 0);
+        message(err);
+        return 0;
+    }
+    am_ui_busy(win, 0);
+    update_title();
+    return 1;
+}
+
+/* Returns 1 when it is fine to drop the document (saved, discarded or unchanged). */
+static int may_discard(void)
+{
+    char q[320];
+    if (!am_edit_dirty(doc.e)) return 1;
+    snprintf(q, sizeof q, "Save changes to %s?", am_doc_name(&doc));
+    switch (am_ui_ask(win, "AmiMaps", q, "Save|Discard|Cancel")) {
+    case 1: return do_save(0);
+    case 2: return 1;
+    default: return 0;
+    }
+}
+
+/* Centres the map on all points and picks the deepest zoom (up to 17) that shows them. */
+static void fit_all(void)
+{
+    int i, k, z, any = 0;
+    int32_t x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+    for (i = 0; i < doc.g.n; i++)
+        for (k = 0; k < doc.g.lines[i].n; k++) {
+            const am_wpt *w = &doc.g.lines[i].pts[k].w;
+            if (!any || w->x < x0) x0 = w->x;
+            if (!any || w->x > x1) x1 = w->x;
+            if (!any || w->y < y0) y0 = w->y;
+            if (!any || w->y > y1) y1 = w->y;
+            any = 1;
+        }
+    if (!any) return;
+    for (z = 17; z > 0; z--) {
+        int sh = AM_ZMAX - z;
+        if (((x1 - x0) >> sh) <= view.w * 9 / 10 && ((y1 - y0) >> sh) <= view.h * 9 / 10) break;
+    }
+    view.cx = x0 + (x1 - x0) / 2;
+    view.cy = y0 + (y1 - y0) / 2;
+    view.zoom = z;
+    am_view_pan(&view, 0, 0);   /* clamps y */
+    doc_changed();
+    view_changed();
+}
+
+static int do_open(const char *given)
+{
+    char path[256], err[96];
+    if (!may_discard()) return 0;
+    if (given) { strncpy(path, given, sizeof path - 1); path[sizeof path - 1] = 0; }
+    else {
+        strcpy(path, doc.path);
+        if (!am_ui_file(win, "Open GPX file", 0, 0, path, sizeof path)) return 0;
+    }
+    am_ui_busy(win, 1);
+    if (am_doc_load(&doc, path, err, sizeof err)) {
+        char m[400];
+        am_ui_busy(win, 0);
+        snprintf(m, sizeof m, "Cannot open %s:\n%s", path, err);
+        message(m);
+        return 0;
+    }
+    am_ui_busy(win, 0);
+    fit_all();
+    doc_changed();
+    return 1;
+}
+
+static void screen_point(int x, int y, am_pt *p)
+{
+    am_wpt w;
+    double lat, lon;
+    am_view_screen_to_world(&view, x, y, &w);
+    am_world_to_geo(&w, &lat, &lon);
+    memset(p, 0, sizeof *p);
+    am_gpx_pt_set(p, lat, lon);
+}
+
+static void set_mode(int m)
+{
+    int k;
+    mode = m;
+    if (menus) {
+        ClearMenuStrip(win);
+        for (k = 0; k < NMODES; k++) {
+            struct MenuItem *it = ItemAddress(menus, FULLMENUNUM(3, k, NOSUB));
+            if (it) it->Flags = k == m ? it->Flags | CHECKED : it->Flags & ~CHECKED;
+        }
+        ResetMenuStrip(win, menus);
+    }
+    show_status();
+}
+
+static int sel_is_line(void)
+{
+    return doc.sel_line >= 0 && doc.g.lines[doc.sel_line].kind != AM_LINE_WPT;
+}
+
+static void edit_waypoint(void)
+{
+    char name[128], desc[128];
+    const am_pt *p;
+    if (doc.sel_line < 0 || doc.sel_pt < 0) { message("Select a point first (F2)."); return; }
+    p = &doc.g.lines[doc.sel_line].pts[doc.sel_pt];
+    strncpy(name, am_gpx_s(&doc.g, p->name), sizeof name - 1); name[sizeof name - 1] = 0;
+    strncpy(desc, am_gpx_s(&doc.g, p->desc), sizeof desc - 1); desc[sizeof desc - 1] = 0;
+    if (am_ui_form(win, "Point name", "Name", name, "Description", desc, sizeof name, NULL, NULL) &&
+        am_edit_set_text(doc.e, &doc.g, doc.sel_line, doc.sel_pt, name, desc) == 0)
+        doc_changed();
+}
+
+static void delete_selected(void)
+{
+    if (doc.sel_line < 0 || doc.sel_pt < 0) return;
+    if (am_edit_replace(doc.e, &doc.g, doc.sel_line, doc.sel_pt, 1, NULL, 0) == 0) {
+        if (doc.sel_pt > 0 || doc.g.lines[doc.sel_line].n == 0) doc.sel_pt--;
+        doc_changed();
+    }
+}
+
+/* Point drag in select mode: the point follows the mouse; one undo step on release. */
+static struct { int on, moved; am_pt orig; } move;
+
+static void click_edit(int x, int y, int dbl, int *pan_drag)
+{
+    am_pt p;
+    int l, k;
+    switch (mode) {
+    case MODE_SELECT:
+        if (am_overlay_hit(&doc.g, &view, x, y, 6, &l, &k)) {
+            doc.sel_line = l;
+            doc.sel_pt = k;
+            if (dbl && doc.g.lines[l].kind == AM_LINE_WPT) { doc_changed(); edit_waypoint(); return; }
+            move.on = 1;
+            move.moved = 0;
+            move.orig = doc.g.lines[l].pts[k];
+        } else {
+            doc.sel_line = doc.sel_pt = -1;
+            *pan_drag = 1;
+        }
+        doc_changed();
+        break;
+    case MODE_APPEND:
+        if (!sel_is_line()) { message("Select a track or route first (F2), then add points (F3)."); break; }
+        screen_point(x, y, &p);
+        k = doc.sel_pt >= 0 ? doc.sel_pt + 1 : doc.g.lines[doc.sel_line].n;
+        if (am_edit_replace(doc.e, &doc.g, doc.sel_line, k, 0, &p, 1) == 0) doc.sel_pt = k;
+        doc_changed();
+        break;
+    case MODE_NEWTRK:
+    case MODE_NEWRTE:
+        l = am_edit_new_line(doc.e, &doc.g, mode == MODE_NEWTRK ? AM_LINE_TRK : AM_LINE_RTE);
+        if (l < 0) break;
+        screen_point(x, y, &p);
+        if (am_edit_replace(doc.e, &doc.g, l, 0, 0, &p, 1) == 0) { doc.sel_line = l; doc.sel_pt = 0; }
+        set_mode(MODE_APPEND);   /* next clicks extend it; Esc ends */
+        doc_changed();
+        break;
+    case MODE_WPT:
+        l = am_gpx_wpt_line(&doc.g, 1);
+        if (l < 0) break;
+        screen_point(x, y, &p);
+        if (am_edit_replace(doc.e, &doc.g, l, doc.g.lines[l].n, 0, &p, 1) == 0) {
+            doc.sel_line = l;
+            doc.sel_pt = doc.g.lines[l].n - 1;
+            doc_changed();
+            edit_waypoint();
+        }
+        break;
+    }
+}
+
+static void move_to(int x, int y)
+{
+    am_pt p;
+    am_pt *t = &doc.g.lines[doc.sel_line].pts[doc.sel_pt];
+    screen_point(x, y, &p);
+    am_gpx_pt_set(t, p.lat, p.lon);
+    move.moved = 1;
+}
+
+static void move_end(void)
+{
+    if (move.on && move.moved) {
+        am_pt now = doc.g.lines[doc.sel_line].pts[doc.sel_pt];
+        doc.g.lines[doc.sel_line].pts[doc.sel_pt] = move.orig;
+        am_edit_replace(doc.e, &doc.g, doc.sel_line, doc.sel_pt, 1, &now, 1);
+    }
+    if (move.on) doc_changed();
+    move.on = 0;
+}
+
+static int next_line_of_kind(int line)
+{
+    int j;
+    for (j = line + 1; j < doc.g.n; j++) if (doc.g.lines[j].kind == doc.g.lines[line].kind) return j;
+    return -1;
+}
+
+/* Returns 1 when the program should quit. */
+static int menu_command(int id)
+{
+    switch (id) {
+    case M_OPEN: do_open(NULL); break;
+    case M_SAVE: do_save(0); break;
+    case M_SAVEAS: do_save(1); break;
+    case M_QUIT: return may_discard();
+    case M_UNDO: if (am_edit_undo(doc.e, &doc.g)) doc_changed(); break;
+    case M_REDO: if (am_edit_redo(doc.e, &doc.g)) doc_changed(); break;
+    case M_DELETE: delete_selected(); break;
+    case M_SPLIT:
+        if (!sel_is_line() || am_edit_split(doc.e, &doc.g, doc.sel_line, doc.sel_pt))
+            message("Select an inner point of a track or route (F2), then split.");
+        else { doc.sel_line++; doc.sel_pt = 0; doc_changed(); }
+        break;
+    case M_JOIN: {
+        int j = sel_is_line() ? next_line_of_kind(doc.sel_line) : -1;
+        if (j < 0 || am_edit_join(doc.e, &doc.g, doc.sel_line, j)) message("Select a track or route that has another one after it.");
+        else doc_changed();
+        break;
+    }
+    case M_WPT: edit_waypoint(); break;
+    case M_ZIN: zoom_at(1, view.w / 2, view.h / 2); break;
+    case M_ZOUT: zoom_at(-1, view.w / 2, view.h / 2); break;
+    case M_FIT: fit_all(); break;
+    default:
+        if (id >= M_MODE && id < M_MODE + NMODES) set_mode(id - M_MODE);
+    }
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    static const char tmpl[] = "FILE,LAT/K,LON/K,ZOOM/K/N,OFFLINE/S,BENCH/S";
+    LONG args[6] = { 0, 0, 0, 0, 0, 0 };
     struct RDArgs *ra;
     struct Screen *scr = NULL;
     APTR vi = NULL;
-    struct Menu *menus = NULL;
     uint8_t *tiles = NULL;
     double lat, lon;
     LONG zoom;
     am_wpt c;
-    char root[256];
-    int quit = 0, dragging = 0, lastx = 0, lasty = 0, rc = 20;
+    char root[256], wb_file[256] = "";
+    int quit = 0, panning = 0, dragging = 0, lastx = 0, lasty = 0, rc = 20;
     ULONG lsecs = 0, lmicros = 0;
 
     am_ms();   /* opens timer.device before the fetcher process may use it */
-    ra = ReadArgs((CONST_STRPTR)tmpl, args, NULL);
-    if (!ra) { PrintFault(IoErr(), (CONST_STRPTR)"AmiMaps"); return 10; }
+    if (am_doc_init(&doc)) return 20;
+    if (argc == 0) {
+        /* Workbench: a GPX project icon double-clicked with AmiMaps as default tool comes as the second arg */
+        struct WBStartup *wbs = (struct WBStartup *)argv;
+        ra = NULL;
+        if (wbs->sm_NumArgs > 1 && NameFromLock(wbs->sm_ArgList[1].wa_Lock, (STRPTR)wb_file, sizeof wb_file - 32))
+            AddPart((STRPTR)wb_file, wbs->sm_ArgList[1].wa_Name, sizeof wb_file);
+    } else {
+        ra = ReadArgs((CONST_STRPTR)tmpl, args, NULL);
+        if (!ra) { PrintFault(IoErr(), (CONST_STRPTR)"AmiMaps"); am_doc_free(&doc); return 10; }
+    }
     view_load(&lat, &lon, &zoom);
-    if (args[0]) lat = atof((char *)args[0]);
-    if (args[1]) lon = atof((char *)args[1]);
-    if (args[2]) zoom = *(LONG *)args[2];
+    if (args[1]) lat = atof((char *)args[1]);
+    if (args[2]) lon = atof((char *)args[2]);
+    if (args[3]) zoom = *(LONG *)args[3];
     if (zoom < 0) zoom = 0;
     if (zoom > AM_ZMAX) zoom = AM_ZMAX;
     am_geo_to_world(lat, lon, &c);
@@ -269,17 +587,19 @@ int main(void)
 
     NameFromLock(GetProgramDir(), (STRPTR)root, sizeof root - 16);
     AddPart((STRPTR)root, (CONST_STRPTR)"Cache", sizeof root);
-    if (am_fetch_start(tile_port, root, !args[3]) < 0) { printf("AmiMaps: cannot start the loader\n"); goto out; }
+    if (am_fetch_start(tile_port, root, !args[4]) < 0) { printf("AmiMaps: cannot start the loader\n"); goto out; }
 
     am_render_resize(&view);
     am_render_all(&view, &store);
     view_changed();
 
-    if (args[4]) { bench(); quit = 2; }
+    if (args[5]) { bench(); quit = 2; }
+    else if (args[0]) do_open((char *)args[0]);
+    else if (wb_file[0]) do_open(wb_file);
     rc = 0;
     while (!quit) {
         struct IntuiMessage *im;
-        int pdx = 0, pdy = 0;
+        int pdx = 0, pdy = 0, moved = 0, movex = 0, movey = 0;
         ULONG sig = Wait(1L << win->UserPort->mp_SigBit | 1L << tile_port->mp_SigBit |
                          1L << timer_port->mp_SigBit | SIGBREAKF_CTRL_C);
         if (sig & SIGBREAKF_CTRL_C) quit = 1;
@@ -292,12 +612,12 @@ int main(void)
         if (take_tiles()) show_status();
         while ((im = GT_GetIMsg(win->UserPort)) != NULL) {
             ULONG cls = im->Class;
-            UWORD code = im->Code;
+            UWORD code = im->Code, qual = im->Qualifier;
             int mx = im->MouseX, my = im->MouseY, x, y;
             ULONG secs = im->Seconds, micros = im->Micros;
             GT_ReplyIMsg(im);
             switch (cls) {
-            case IDCMP_CLOSEWINDOW: quit = 1; break;
+            case IDCMP_CLOSEWINDOW: quit = may_discard(); break;
             case IDCMP_NEWSIZE:
                 am_render_resize(&view);
                 am_render_all(&view, &store);
@@ -305,14 +625,26 @@ int main(void)
                 break;
             case IDCMP_REFRESHWINDOW: am_render_refresh(&view, &store); break;
             case IDCMP_MOUSEBUTTONS:
-                if (code == SELECTDOWN && am_render_inside(mx, my, &x, &y)) {
-                    if (DoubleClick(lsecs, lmicros, secs, micros)) { zoom_at(1, x, y); lsecs = lmicros = 0; break; }
-                    lsecs = secs; lmicros = micros;
-                    dragging = 1; lastx = mx; lasty = my;
-                } else if (code == SELECTUP) dragging = 0;
+                if ((code == SELECTDOWN || code == MIDDLEDOWN) && am_render_inside(mx, my, &x, &y)) {
+                    int dbl = code == SELECTDOWN && DoubleClick(lsecs, lmicros, secs, micros);
+                    lastx = mx; lasty = my;
+                    if (code == MIDDLEDOWN || mode == MODE_PAN || (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT))) {
+                        if (dbl) { zoom_at(1, x, y); lsecs = lmicros = 0; break; }
+                        dragging = 1;
+                    } else {
+                        panning = 0;
+                        click_edit(x, y, dbl, &panning);
+                        dragging = panning;
+                    }
+                    if (code == SELECTDOWN) { lsecs = secs; lmicros = micros; }
+                } else if (code == SELECTUP || code == MIDDLEUP) {
+                    dragging = 0;
+                    if (move.on) move_end();
+                }
                 break;
             case IDCMP_MOUSEMOVE:
                 if (dragging) { pdx += lastx - mx; pdy += lasty - my; lastx = mx; lasty = my; }
+                else if (move.on && am_render_inside(mx, my, &x, &y)) moved = 1, movex = x, movey = y;
                 break;
             case IDCMP_RAWKEY:
                 if (code == 0x7A || code == 0x7B) {   /* NewMouse wheel up / down */
@@ -322,26 +654,31 @@ int main(void)
                 else if (code == 0x4D) pdy += view.h / 4;
                 else if (code == 0x4E) pdx += view.w / 4;
                 else if (code == 0x4F) pdx -= view.w / 4;
+                else if (code >= 0x50 && code < 0x50 + NMODES) set_mode(code - 0x50);   /* F1..F6 */
                 break;
             case IDCMP_VANILLAKEY:
                 if (code == '+' || code == '=') zoom_at(1, view.w / 2, view.h / 2);
                 else if (code == '-') zoom_at(-1, view.w / 2, view.h / 2);
-                else if (code == 27) quit = 1;
+                else if (code == 27) {   /* Esc ends drawing, then deselects */
+                    if (mode == MODE_APPEND || mode == MODE_NEWTRK || mode == MODE_NEWRTE) set_mode(MODE_SELECT);
+                    else if (doc.sel_line >= 0) { doc.sel_line = doc.sel_pt = -1; doc_changed(); }
+                } else if (code == 8 || code == 127) delete_selected();   /* Backspace, Del */
                 break;
             case IDCMP_MENUPICK: {
                 UWORD sel = code;
                 while (sel != MENUNULL) {
                     struct MenuItem *item = ItemAddress(menus, sel);
-                    if (MENUNUM(sel) == 0) quit = 1;
-                    else if (ITEMNUM(sel) == 0) zoom_at(1, view.w / 2, view.h / 2);
-                    else zoom_at(-1, view.w / 2, view.h / 2);
-                    sel = item ? item->NextSelect : MENUNULL;
+                    if (!item) break;
+                    if (menu_command((int)(ULONG)GTMENUITEM_USERDATA(item))) quit = 1;
+                    if (quit) break;
+                    sel = item->NextSelect;
                 }
                 break;
             }
             }
         }
         if (pdx || pdy) pan(pdx, pdy);   /* one scroll per loop turn, however many moves came in */
+        if (moved) { move_to(movex, movey); am_overlay_invalidate(); am_render_all(&view, &store); moved = 0; }
     }
     /* The fetcher goes first: libnix stdio keeps one unlocked list of open files, so the main
        process must not fopen() while the fetcher reads or writes tiles. */
@@ -356,6 +693,9 @@ out:
         CloseWindow(win);
     }
     if (menus) FreeMenus(menus);
+    am_render_set_gpx(NULL, -1, -1);
+    am_overlay_free();
+    am_doc_free(&doc);
     if (vi) FreeVisualInfo(vi);
     if (scr) UnlockPubScreen(NULL, scr);
     if (timer_io) {
