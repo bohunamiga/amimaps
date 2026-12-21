@@ -78,3 +78,7 @@ T_RUN(test_srtm_void);
 T_RUN(test_srtm_missing);
 T_RUN(test_srtm_edge);
 T_RUN(test_srtm_fill_keep);
+T_RUN(test_overlay_clip);
+T_RUN(test_overlay_antimeridian);
+T_RUN(test_overlay_hit);
+T_RUN(test_overlay_wpt_and_sel);

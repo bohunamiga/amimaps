@@ -12,6 +12,7 @@
 #include <proto/intuition.h>
 #include <proto/layers.h>
 #include "amiga/render.h"
+#include "core/overlay.h"
 #include "amiga/c2p_040.h"
 #include "amiga/c2p_bm_040.h"
 #include "core/platform.h"
@@ -33,6 +34,10 @@ static LONG pens[64];
 static int npens;
 static uint8_t bg, grey_a, grey_b;
 static char status[96];
+static const am_gpx *gpx;
+static int gpx_line = -1, gpx_pt = -1;
+static am_overlay_pens opens;
+static LONG overlay_pens[6] = { -1, -1, -1, -1, -1, -1 };
 
 static struct { am_tile_id id; int valid; uint32_t used; uint8_t *px; } comp[NCOMP];
 static uint32_t comp_clock;
@@ -81,6 +86,18 @@ int am_render_init(struct Window *w, struct Screen *s)
     grey_a = pen_for(0xd8, 0xd8, 0xd8);
     grey_b = pen_for(0xe8, 0xe8, 0xe8);
     sbh = s->RastPort.TxHeight + 4;
+    {
+        /* track red, route blue, waypoint yellow, selection magenta, selected line orange, outline black */
+        static const uint8_t c[6][3] = { { 0xd0, 0x10, 0x10 }, { 0x10, 0x30, 0xe0 }, { 0xf0, 0xd0, 0x00 },
+                                         { 0xff, 0x00, 0xff }, { 0xff, 0x80, 0x00 }, { 0x00, 0x00, 0x00 } };
+        uint8_t *dst[6];
+        dst[0] = &opens.trk; dst[1] = &opens.rte; dst[2] = &opens.wpt; dst[3] = &opens.sel; dst[4] = &opens.sel_line; dst[5] = &opens.outline;
+        for (i = 0; i < 6; i++) {
+            overlay_pens[i] = ObtainBestPen(cm, c[i][0] * 0x01010101UL, c[i][1] * 0x01010101UL, c[i][2] * 0x01010101UL,
+                                            OBP_Precision, PRECISION_IMAGE, TAG_DONE);
+            *dst[i] = overlay_pens[i] >= 0 ? (uint8_t)overlay_pens[i] : pen_for(c[i][0], c[i][1], c[i][2]);
+        }
+    }
     return 0;
 }
 
@@ -90,6 +107,8 @@ void am_render_free(void)
     if (win) WaitBlit();
     for (i = 0; i < npens; i++) if (pens[i] >= 0) ReleasePen(scr->ViewPort.ColorMap, pens[i]);
     npens = 0;
+    for (i = 0; i < 6; i++) if (overlay_pens[i] >= 0 && scr) ReleasePen(scr->ViewPort.ColorMap, overlay_pens[i]);
+    memset(overlay_pens, 0xff, sizeof overlay_pens);
     for (i = 0; i < NCOMP; i++) { FreeVec(comp[i].px); comp[i].px = NULL; }
     FreeVec(chunky); chunky = NULL;
     FreeVec(chip); chip = NULL;
@@ -144,7 +163,11 @@ static void fill_band(const am_view *v, am_store *st, int x, int y, int rows, in
     int32_t wy = (v->cy >> s) - v->h / 2 + y;
     int32_t wx = ((v->cx >> s) - v->w / 2 + x) & (world - 1);
     am_tile_id id;
-    if (wy < 0 || wy >= world) { memset(chunky, bg, bw * rows); return; }
+    if (wy < 0 || wy >= world) {
+        memset(chunky, bg, bw * rows);
+        if (gpx) am_overlay_draw(gpx, v, x, y, bw, rows, chunky, bw, &opens, gpx_line, gpx_pt);
+        return;
+    }
     id.z = v->zoom;
     id.y = wy >> 8;
     while (col < bw) {
@@ -158,6 +181,7 @@ static void fill_band(const am_view *v, am_store *st, int x, int y, int rows, in
         col += run;
         wx = (wx + run) & (world - 1);
     }
+    if (gpx) am_overlay_draw(gpx, v, x, y, bw, rows, chunky, bw, &opens, gpx_line, gpx_pt);
 }
 
 static void put_band(int x, int y, int w, int rows, int bw)
@@ -335,4 +359,11 @@ void am_render_attribution(void)
     Move(rp, ax + 4, base);
     Text(rp, status, len);
     if (dri) FreeScreenDrawInfo(scr, dri);
+}
+
+void am_render_set_gpx(const am_gpx *g, int sel_line, int sel_pt)
+{
+    gpx = g;
+    gpx_line = sel_line;
+    gpx_pt = sel_pt;
 }

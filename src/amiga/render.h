@@ -6,6 +6,7 @@
 #include "core/view.h"
 #include "core/store.h"
 #include "core/palette.h"
+#include "core/gpx.h"
 
 extern am_pen_mix am_render_mix[];   /* map index -> pens, for converting arriving tiles */
 
@@ -20,4 +21,6 @@ void am_render_refresh(const am_view *v, am_store *st);    /* IDCMP_REFRESHWINDO
 void am_render_tile_arrived(const am_view *v, am_store *st, const am_tile_id *id);
 void am_render_status(const char *text);                   /* status bar, OSM attribution on the right */
 void am_render_attribution(void);
+/* GPX drawn over the map in every band; NULL for none. sel_* = selected line/point or -1. */
+void am_render_set_gpx(const am_gpx *g, int sel_line, int sel_pt);
 #endif
