@@ -14,4 +14,5 @@ void am_queue_set(am_queue *q, const am_tile_id *ids, const uint8_t *flags, int 
 int  am_queue_pop(am_queue *q, am_tile_id *id, uint8_t *flags);                       /* 1 if got one */
 void am_queue_done(am_queue *q, const am_tile_id *id, int ok);  /* ok=0: blocked 30, 60, 120 ... 600 s */
 void am_queue_tick(am_queue *q, uint32_t now);
+int  am_queue_count(const am_queue *q);  /* waiting (not backed off) + in flight, for the status bar */
 #endif

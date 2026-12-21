@@ -1,6 +1,7 @@
 /* Only one process uses the network (the fetcher, or FetchTest's main process), so the library
    bases are plain globals opened and closed by that process. */
 #include <exec/types.h>
+#include <dos/dos.h>
 #include <exec/execbase.h>
 #include <proto/exec.h>
 #include <stdlib.h>
@@ -74,14 +75,16 @@ static int ssl_wait(am_conn *c, int r)
 {
     fd_set fds;
     struct timeval tv;
+    ULONG sigs;
     int e = SSL_get_error(c->ssl, r);
     if (e != SSL_ERROR_WANT_READ && e != SSL_ERROR_WANT_WRITE) return -1;
     FD_ZERO(&fds);
     FD_SET(c->sock, &fds);
     tv.tv_secs = IO_TIMEOUT;
     tv.tv_micro = 0;
+    sigs = SIGBREAKF_CTRL_C;   /* am_fetch_stop() breaks a wait at once */
     if (WaitSelect(c->sock + 1, e == SSL_ERROR_WANT_READ ? &fds : NULL, e == SSL_ERROR_WANT_WRITE ? &fds : NULL,
-                   NULL, &tv, NULL) <= 0) return -1;
+                   NULL, &tv, &sigs) <= 0) return -1;
     return 0;
 }
 

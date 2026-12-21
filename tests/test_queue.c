@@ -69,3 +69,19 @@ void test_queue_backoff(void)
     T_EQ_INT(am_queue_pop(q, &got, &f), 1);
     am_queue_free(q);
 }
+
+void test_queue_count(void)
+{
+    am_queue *q = am_queue_new();
+    am_tile_id a[3] = { T(5, 1, 1), T(5, 2, 1), T(5, 3, 1) }, got;
+    uint8_t fl[3] = { AM_Q_NET, AM_Q_NET, AM_Q_NET }, f;
+    am_queue_tick(q, 1000);
+    am_queue_set(q, a, fl, 3);
+    T_EQ_INT(am_queue_count(q), 3);
+    am_queue_pop(q, &got, &f);
+    T_EQ_INT(am_queue_count(q), 3);          /* in flight still counts */
+    am_queue_done(q, &got, 0);               /* failed: backed off, no longer pending */
+    am_queue_set(q, a, fl, 3);
+    T_EQ_INT(am_queue_count(q), 2);
+    am_queue_free(q);
+}

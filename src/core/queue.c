@@ -81,3 +81,10 @@ void am_queue_done(am_queue *q, const am_tile_id *id, int ok)
     }
     q->fail[i].until = q->now + q->fail[i].delay;
 }
+
+int am_queue_count(const am_queue *q)
+{
+    int i, n = q->nflight;
+    for (i = 0; i < q->n; i++) if (!blocked(q, &q->ids[i])) n++;
+    return n;
+}

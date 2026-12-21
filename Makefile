@@ -22,15 +22,27 @@ build/tests: $(CORE_SRC) $(HOST_SRC) $(TEST_SRC) $(wildcard src/*/*.h tests/*.h 
 	$(HOST_CC) $(HOST_CFLAGS) -o $@ $(CORE_SRC) $(HOST_SRC) $(TEST_SRC) $(HOST_LIBS)
 
 amiga:
-	scripts/cross.sh make build/AmiMaps build/FetchTest
+	scripts/cross.sh make build/AmiMaps build/FetchTest build/Inject
 
-build/AmiMaps: $(AMIGA_SRC) $(wildcard src/*/*.h)
+build/c2p_040.o: src/amiga/c2p_040.s
 	@mkdir -p build
-	$(AMIGA_CC) $(AMIGA_CFLAGS) -o $@ $(AMIGA_SRC) $(AMIGA_LIBS)
+	vasmm68k_mot -Fhunk -m68040 -no-opt -quiet -o $@ $<
+
+build/c2p_bm_040.o: src/amiga/c2p_bm_040.s
+	@mkdir -p build
+	vasmm68k_mot -Fhunk -m68040 -no-opt -quiet -o $@ $<
+
+build/AmiMaps: Makefile $(AMIGA_SRC) build/c2p_040.o build/c2p_bm_040.o $(wildcard src/*/*.h)
+	@mkdir -p build
+	$(AMIGA_CC) $(AMIGA_CFLAGS) -o $@ $(AMIGA_SRC) build/c2p_040.o build/c2p_bm_040.o $(AMIGA_LIBS)
 
 build/FetchTest: Makefile $(CORE_SRC) src/amiga/fetchtest.c src/amiga/fetcher.c src/amiga/net.c src/amiga/platform_amiga.c $(wildcard src/*/*.h)
 	@mkdir -p build
 	$(AMIGA_CC) $(AMIGA_CFLAGS) -o $@ $(CORE_SRC) src/amiga/fetchtest.c src/amiga/fetcher.c src/amiga/net.c src/amiga/platform_amiga.c $(AMIGA_LIBS)
+
+build/Inject: tests/amiga/inject.c
+	@mkdir -p build
+	$(AMIGA_CC) $(AMIGA_CFLAGS) -o $@ $<
 
 install:
 	scripts/install.sh

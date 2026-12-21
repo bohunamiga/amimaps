@@ -67,7 +67,7 @@ static am_queue *queue;
 static struct MsgPort *main_port;
 static struct Task *main_task, *worker;
 static char root[128];
-static volatile int quit, offline;
+static volatile int quit, offline, use_network;
 static BYTE done_sig = -1;
 
 static void worker_main(void)
@@ -77,7 +77,7 @@ static void worker_main(void)
     int i, busy = 0;
     am_conn *conn = NULL;
     memset(msgs, 0, sizeof msgs);
-    if (am_net_init() == 0) conn = am_conn_open(HOST);
+    if (use_network && am_net_init() == 0) conn = am_conn_open(HOST);
     if (!conn) offline = 1;
     Signal(main_task, 1L << done_sig);   /* start-up finished: online or offline */
     for (i = 0; i < NMSG && port; i++) {
@@ -100,7 +100,10 @@ static void worker_main(void)
         if (!got) { Wait(SIGBREAKF_CTRL_C | SIGBREAKF_CTRL_F | 1L << port->mp_SigBit); continue; }
         if (!m || !m->map_px) break;
         m->id = id;
+        m->ms = am_ms();
         m->ok = am_fetch_tile(conn, root, &id, (flags & AM_Q_NET) && conn, m->map_px, &src, &status) == 0;
+        m->ms = am_ms() - m->ms;
+        m->src = src;
         ObtainSemaphore(&qsem);
         am_queue_done(queue, &id, m->ok || !(flags & AM_Q_NET));
         ReleaseSemaphore(&qsem);
@@ -119,8 +122,9 @@ static void worker_main(void)
     Signal(main_task, 1L << done_sig);
 }
 
-int am_fetch_start(struct MsgPort *reply_port, const char *cache_root)
+int am_fetch_start(struct MsgPort *reply_port, const char *cache_root, int use_net)
 {
+    use_network = use_net;
     InitSemaphore(&qsem);
     queue = am_queue_new();
     main_port = reply_port;
@@ -147,6 +151,16 @@ void am_fetch_want(const am_tile_id *ids, const uint8_t *flags, int n)
 
 int am_fetch_offline(void) { return offline; }
 
+int am_fetch_pending(void)
+{
+    int n;
+    if (!queue) return 0;
+    ObtainSemaphore(&qsem);
+    n = am_queue_count(queue);
+    ReleaseSemaphore(&qsem);
+    return n;
+}
+
 void am_fetch_stop(void)
 {
     if (worker) {
@@ -155,7 +169,7 @@ void am_fetch_stop(void)
         Wait(1L << done_sig);
         worker = NULL;
     }
-    if (done_sig >= 0) FreeSignal(done_sig);
+    if (done_sig >= 0) FreeSignal(done_sig);   /* safe to call twice */
     done_sig = -1;
     am_queue_free(queue);
     queue = NULL;

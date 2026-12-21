@@ -40,6 +40,7 @@ T_RUN(test_queue_order);
 T_RUN(test_queue_replace);
 T_RUN(test_queue_in_flight);
 T_RUN(test_queue_backoff);
+T_RUN(test_queue_count);
 T_RUN(test_store_lru);
 T_RUN(test_store_keep);
 T_RUN(test_store_compose_exact);
