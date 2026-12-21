@@ -54,7 +54,7 @@ void am_pal_pen_plan(const uint8_t pen_rgb[][3], const uint8_t pen_no[], int npe
     int c, i, j, t;
     for (c = 0; c < am_map_ncolors; c++) {
         const uint8_t *want = am_map_pal[c];
-        int cand[CAND], nc = 0;
+        int cand[CAND] = { 0 }, nc = 0;
         long cd[CAND], best;
         /* the CAND nearest pens, sorted */
         for (i = 0; i < npens; i++) {
