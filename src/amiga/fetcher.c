@@ -67,7 +67,7 @@ static am_queue *queue;
 static struct MsgPort *main_port;
 static struct Task *main_task, *worker;
 static char root[128];
-static volatile int quit, offline, use_network;
+static volatile int quit, offline, use_network, start_failed;
 static BYTE done_sig = -1;
 
 static void worker_main(void)
@@ -77,15 +77,23 @@ static void worker_main(void)
     int i, busy = 0;
     am_conn *conn = NULL;
     memset(msgs, 0, sizeof msgs);
-    if (use_network && am_net_init() == 0) conn = am_conn_open(HOST);
-    if (!conn) offline = 1;
-    Signal(main_task, 1L << done_sig);   /* start-up finished: online or offline */
     for (i = 0; i < NMSG && port; i++) {
         msgs[i].msg.mn_ReplyPort = port;
         msgs[i].msg.mn_Length = sizeof msgs[i];
         msgs[i].map_px = malloc(65536);
+        if (!msgs[i].map_px) break;
     }
-    while (!quit && port) {
+    if (!port || i < NMSG) {
+        /* Out of memory: tell am_fetch_start() and leave. done_sig is then signalled only once,
+           by the exit path below, so the start-up and exit signals cannot merge into one. */
+        start_failed = 1;
+        quit = 1;
+    } else {
+        if (use_network && am_net_init() == 0) conn = am_conn_open(HOST);
+        if (!conn) offline = 1;
+        Signal(main_task, 1L << done_sig);   /* start-up finished: online or offline */
+    }
+    while (!quit) {
         am_tile_id id;
         uint8_t flags;
         int got, src, status;
@@ -98,7 +106,7 @@ static void worker_main(void)
         got = am_queue_pop(queue, &id, &flags);
         ReleaseSemaphore(&qsem);
         if (!got) { Wait(SIGBREAKF_CTRL_C | SIGBREAKF_CTRL_F | 1L << port->mp_SigBit); continue; }
-        if (!m || !m->map_px) break;
+        if (!m) continue;
         m->id = id;
         m->ms = am_ms();
         m->ok = am_fetch_tile(conn, root, &id, (flags & AM_Q_NET) && conn, m->map_px, &src, &status) == 0;
@@ -138,6 +146,7 @@ int am_fetch_start(struct MsgPort *reply_port, const char *cache_root, int use_n
                                                NP_StackSize, 131072, NP_Priority, -1, TAG_DONE);
     if (!worker) return -1;
     Wait(1L << done_sig);
+    if (start_failed) { worker = NULL; return -1; }   /* the worker has already exited */
     return offline ? 1 : 0;
 }
 
@@ -166,7 +175,14 @@ void am_fetch_stop(void)
     if (worker) {
         quit = 1;
         Signal(worker, SIGBREAKF_CTRL_C);
-        Wait(1L << done_sig);
+        /* The worker waits for every tile message it sent to come back before it exits.
+           Tiles that arrived after the main loop stopped reading are replied here, unused. */
+        for (;;) {
+            ULONG sig = Wait(1L << done_sig | 1L << main_port->mp_SigBit);
+            struct Message *m;
+            while ((m = GetMsg(main_port)) != NULL) ReplyMsg(m);
+            if (sig & 1L << done_sig) break;
+        }
         worker = NULL;
     }
     if (done_sig >= 0) FreeSignal(done_sig);   /* safe to call twice */

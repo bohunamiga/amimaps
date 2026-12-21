@@ -32,7 +32,7 @@ Mapa: © OpenStreetMap contributors (https://www.openstreetmap.org/copyright).
 |---|---|---|
 | Dekodowanie kafla PNG (`make bench-host`) | Linux, Ryzen | 0,16 ms |
 | Kafel z dysku: odczyt `.amt` i zamiana na pióra (`AmiMaps BENCH`) | WinUAE 68040/25 MHz | 9 ms |
-| Przesuwanie mapy 618×400 w 256 kolorach (`AmiMaps BENCH`) | WinUAE 68040/25 MHz | 11 klatek/s |
+| Przesuwanie mapy 618×400 w 256 kolorach, z zamawianiem kafli (`AmiMaps BENCH`) | WinUAE 68040/25 MHz | 10 klatek/s |
 | Pierwszy kafel z sieci: DNS, TCP, TLS 1.3, PNG, paleta, zapis | WinUAE 68040/25 MHz | 1,5 s |
 | Kolejny kafel na tym samym połączeniu | WinUAE 68040/25 MHz | 0,23 s |
 | Odświeżenie kafla starszego niż 7 dni (304) | WinUAE 68040/25 MHz | 0,1 s |

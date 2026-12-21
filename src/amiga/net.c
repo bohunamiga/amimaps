@@ -6,6 +6,7 @@
 #include <proto/exec.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 
 struct Library *SocketBase, *AmiSSLMasterBase, *AmiSSLBase, *AmiSSLExtBase;
 
@@ -21,8 +22,10 @@ struct Library *SocketBase, *AmiSSLMasterBase, *AmiSSLBase, *AmiSSLExtBase;
 #include <netdb.h>
 #include <utility/tagitem.h>
 #include "amiga/net.h"
+#include "core/platform.h"
 
 #define BUF_SIZE (256 * 1024)
+#define DOWN_MS 30000   /* after a failed connect, no new attempt for this long: tiles come from disk */
 
 struct am_conn {
     char host[64];
@@ -30,6 +33,9 @@ struct am_conn {
     SSL_CTX *ctx;
     SSL *ssl;
     uint8_t *buf;
+    struct in_addr addr;   /* resolved once: a dead DNS server would block every tile */
+    int have_addr;
+    uint32_t down_until;   /* am_ms() time before which connecting is not tried again */
 };
 
 int am_net_init(void)
@@ -115,22 +121,43 @@ static int ssl_read(am_conn *c, void *p, int n)
     return r;
 }
 
-static int connect_tls(am_conn *c)
+/* Non-blocking connect: waits with WaitSelect(), so it has the same timeout as the transfers
+   and am_fetch_stop() (CTRL_C) breaks it at once. */
+static int tcp_connect(am_conn *c)
 {
-    struct hostent *he = gethostbyname((STRPTR)c->host);
     struct sockaddr_in sa;
-    if (!he) return -1;
+    long on = 1, err = 0, errlen = sizeof err;
+    fd_set fds;
+    struct timeval tv;
+    ULONG sigs = SIGBREAKF_CTRL_C;
     c->sock = socket(AF_INET, SOCK_STREAM, 0);
     if (c->sock < 0) return -1;
+    IoctlSocket(c->sock, FIONBIO, (char *)&on);
     memset(&sa, 0, sizeof sa);
     sa.sin_family = AF_INET;
     sa.sin_port = htons(443);
-    memcpy(&sa.sin_addr, he->h_addr, he->h_length);
-    if (connect(c->sock, (struct sockaddr *)&sa, sizeof sa) < 0) { drop(c); return -1; }
-    {
-        long on = 1;
-        IoctlSocket(c->sock, FIONBIO, (char *)&on);
+    sa.sin_addr = c->addr;
+    if (connect(c->sock, (struct sockaddr *)&sa, sizeof sa) == 0) return 0;
+    if (Errno() != EINPROGRESS) return -1;
+    FD_ZERO(&fds);
+    FD_SET(c->sock, &fds);
+    tv.tv_secs = IO_TIMEOUT;
+    tv.tv_micro = 0;
+    if (WaitSelect(c->sock + 1, NULL, &fds, NULL, &tv, &sigs) <= 0) return -1;
+    if (getsockopt(c->sock, SOL_SOCKET, SO_ERROR, &err, &errlen) < 0 || err) return -1;
+    return 0;
+}
+
+static int connect_tls(am_conn *c)
+{
+    if ((int32_t)(am_ms() - c->down_until) < 0) return -1;   /* network was down a moment ago */
+    if (!c->have_addr) {
+        struct hostent *he = gethostbyname((STRPTR)c->host);
+        if (!he) { c->down_until = am_ms() + DOWN_MS; return -1; }
+        memcpy(&c->addr, he->h_addr, sizeof c->addr);
+        c->have_addr = 1;
     }
+    if (tcp_connect(c) != 0) { drop(c); c->down_until = am_ms() + DOWN_MS; return -1; }
     c->ssl = SSL_new(c->ctx);
     if (!c->ssl) { drop(c); return -1; }
     SSL_set_fd(c->ssl, c->sock);

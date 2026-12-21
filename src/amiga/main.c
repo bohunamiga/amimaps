@@ -26,6 +26,7 @@ static const char version[] __attribute__((used)) = "$VER: AmiMaps " AM_VERSION 
 
 #define VIEW_FILE "ENVARC:AmiMaps.view"
 #define IDLE_SECS 1
+#define RETRY_SECS 10   /* while visible tiles are missing, ask the loader again this often */
 
 static struct Window *win;
 static am_view view;
@@ -84,6 +85,19 @@ static void show_status(void)
 
 /* Tiles to load: visible ones from the network, the rest of the 9x9 grid from disk only.
    After IDLE_SECS without movement the ring around the window is fetched from the network too. */
+static int32_t want_key[5] = { -1 };
+
+/* Tile range the window covers; the wanted set only changes when this changes. */
+static int tiles_moved(void)
+{
+    int s = AM_ZMAX - view.zoom, i, moved = 0;
+    int32_t ox = (view.cx >> s) - view.w / 2, oy = (view.cy >> s) - view.h / 2;
+    int32_t k[5];
+    k[0] = view.zoom; k[1] = ox >> 8; k[2] = (ox + view.w) >> 8; k[3] = oy >> 8; k[4] = (oy + view.h) >> 8;
+    for (i = 0; i < 5; i++) if (k[i] != want_key[i]) { want_key[i] = k[i]; moved = 1; }
+    return moved;
+}
+
 static void want_tiles(int idle)
 {
     am_tile_id near[128], grid[81], ids[256];
@@ -102,11 +116,11 @@ static void want_tiles(int idle)
     am_fetch_want(ids, flags, n);
 }
 
-static void timer_restart(void)
+static void timer_restart(int secs)
 {
     if (timer_busy) { AbortIO((struct IORequest *)timer_io); WaitIO((struct IORequest *)timer_io); }
     timer_io->tr_node.io_Command = TR_ADDREQUEST;
-    timer_io->tr_time.tv_secs = IDLE_SECS;
+    timer_io->tr_time.tv_secs = secs;
     timer_io->tr_time.tv_micro = 0;
     SendIO((struct IORequest *)timer_io);
     timer_busy = 1;
@@ -114,8 +128,8 @@ static void timer_restart(void)
 
 static void view_changed(void)
 {
-    want_tiles(0);
-    timer_restart();
+    if (tiles_moved()) want_tiles(0);
+    timer_restart(IDLE_SECS);
     show_status();
 }
 
@@ -124,10 +138,12 @@ static int take_tiles(void)
 {
     struct am_tile_msg *m;
     am_tile_id keep[81];
-    int nkeep = am_view_grid9(&view, keep), got = 0;
+    int nkeep = -1, got = 0;
     while ((m = (struct am_tile_msg *)GetMsg(tile_port)) != NULL) {
         uint32_t t0 = am_ms();
-        uint8_t *slot = am_store_put(&store, &m->id, keep, nkeep);
+        uint8_t *slot;
+        if (nkeep < 0) nkeep = am_view_grid9(&view, keep);
+        slot = am_store_put(&store, &m->id, keep, nkeep);
         am_pal_map_to_pens(m->map_px, am_render_mix, slot);
         if (m->src == AM_SRC_DISK) disk_ms[disk_n++ % 20] = m->ms + (am_ms() - t0);
         am_render_tile_arrived(&view, &store, &m->id);
@@ -145,6 +161,8 @@ static int visible_ready(void)
     return 1;
 }
 
+static void pan(int dx, int dy);
+
 static void bench(void)
 {
     uint32_t t0 = am_ms(), t1, sum = 0;
@@ -157,8 +175,7 @@ static void bench(void)
       am_render_t_scroll = am_render_t_fill = am_render_t_put = am_render_t_refresh = 0; }
     t0 = am_ms();
     for (i = 0; i < 200; i++) {
-        am_view_pan(&view, 8, 0);
-        am_render_scroll(&view, &store, 8, 0);
+        pan(8, 0);   /* the same path as a mouse drag, tile requests included */
     }
     t1 = am_ms();
     n = disk_n < 20 ? disk_n : 20;
@@ -266,7 +283,12 @@ int main(void)
         ULONG sig = Wait(1L << win->UserPort->mp_SigBit | 1L << tile_port->mp_SigBit |
                          1L << timer_port->mp_SigBit | SIGBREAKF_CTRL_C);
         if (sig & SIGBREAKF_CTRL_C) quit = 1;
-        if (GetMsg(timer_port)) { timer_busy = 0; want_tiles(1); }
+        if (GetMsg(timer_port)) {
+            timer_busy = 0;
+            want_tiles(1);
+            /* Failed tiles wait out a back-off in the queue; asking again later retries them. */
+            if (!am_fetch_offline() && !visible_ready()) timer_restart(RETRY_SECS);
+        }
         if (take_tiles()) show_status();
         while ((im = GT_GetIMsg(win->UserPort)) != NULL) {
             ULONG cls = im->Class;
