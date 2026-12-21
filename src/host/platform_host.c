@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -14,4 +15,11 @@ int am_mkdir(const char *path)
 uint32_t am_now(void)
 {
     return (uint32_t)time(NULL) - AMIGA_EPOCH_OFFSET;
+}
+
+uint32_t am_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint32_t)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u);
 }

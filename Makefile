@@ -9,7 +9,8 @@ HOST_LIBS   := -lz -lm
 
 AMIGA_CC     := m68k-amigaos-gcc
 AMIGA_CFLAGS := -std=gnu99 -m68040 -mhard-float -O2 -noixemul -Wall -Wextra -Isrc
-AMIGA_LIBS   := -lz -lm
+# -u ___stkinit links libnix swapstack.o, which honours "unsigned long __stack" in the program.
+AMIGA_LIBS   := -Wl,-u,___stkinit -lz -lm -lamisslstubs
 AMIGA_SRC    := $(CORE_SRC) $(filter-out src/amiga/fetchtest.c,$(wildcard src/amiga/*.c))
 
 .PHONY: test amiga install clean
@@ -21,11 +22,15 @@ build/tests: $(CORE_SRC) $(HOST_SRC) $(TEST_SRC) $(wildcard src/*/*.h tests/*.h 
 	$(HOST_CC) $(HOST_CFLAGS) -o $@ $(CORE_SRC) $(HOST_SRC) $(TEST_SRC) $(HOST_LIBS)
 
 amiga:
-	scripts/cross.sh make build/AmiMaps
+	scripts/cross.sh make build/AmiMaps build/FetchTest
 
 build/AmiMaps: $(AMIGA_SRC) $(wildcard src/*/*.h)
 	@mkdir -p build
 	$(AMIGA_CC) $(AMIGA_CFLAGS) -o $@ $(AMIGA_SRC) $(AMIGA_LIBS)
+
+build/FetchTest: Makefile $(CORE_SRC) src/amiga/fetchtest.c src/amiga/fetcher.c src/amiga/net.c src/amiga/platform_amiga.c $(wildcard src/*/*.h)
+	@mkdir -p build
+	$(AMIGA_CC) $(AMIGA_CFLAGS) -o $@ $(CORE_SRC) src/amiga/fetchtest.c src/amiga/fetcher.c src/amiga/net.c src/amiga/platform_amiga.c $(AMIGA_LIBS)
 
 install:
 	scripts/install.sh
