@@ -1,0 +1,70 @@
+Short:        OpenStreetMap viewer in a Workbench window
+Author:       Grzegorz Kaszuba
+Uploader:     @UPLOADER@
+Type:         comm/net
+Version:      0.1
+Architecture: m68k-amigaos >= 3.2.0
+Requires:     bsdsocket.library (TCP/IP stack), AmiSSL 5
+Distribution: Aminet
+
+AmiMaps shows OpenStreetMap in a window on the Workbench screen. Drag the
+map with the mouse, zoom with the wheel or a double click, and the tiles
+you have seen stay on disk for the next time, also without a network.
+
+This is the first release (stage 1): map window, panning, zoom and the
+tile cache. GPX tracks, elevation profiles and track editing come next.
+
+Requirements
+------------
+- AmigaOS 3.2 or newer
+- 68040 or 68060 with FPU (built for the 68040)
+- about 8 MB of free fast RAM
+- AGA or a graphics card; best on an 8-bit (256 colour) Workbench,
+  a 16 colour Workbench works with dithering
+- a TCP/IP stack (Roadshow, AmiTCP, Miami) and AmiSSL 5 for downloading
+  tiles; without them AmiMaps shows the tiles already on disk
+
+Installation
+------------
+Copy the AmiMaps drawer anywhere. Tiles are stored in the Cache drawer
+next to the program, created on first start.
+
+Usage
+-----
+Double-click the icon, or from the Shell:
+
+  AmiMaps [LAT=<latitude>] [LON=<longitude>] [ZOOM=<0..19>] [OFFLINE] [BENCH]
+
+- drag with the left button to move the map
+- mouse wheel zooms around the pointer, double click zooms in
+- + and - zoom, cursor keys move the map by a quarter window, Esc quits
+- OFFLINE: no network, only tiles from the cache
+- BENCH: measures panning speed and tile loading, prints it and quits
+
+The last view is saved in ENVARC:AmiMaps.view.
+
+Speed
+-----
+Measured in WinUAE as a 68040 at 25 MHz on an AGA Workbench 640x512 in
+256 colours, window 618x400: panning 10 frames per second, one tile from
+disk 9-50 ms, one tile from the network about 0.25 s on a warm connection.
+When the window is not covered, frames go straight into the screen bitmap
+with Kalms' 68040 chunky-to-planar routine.
+
+Map data
+--------
+Map data (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright
+Tiles come from tile.openstreetmap.org. Please respect the OSM tile usage
+policy: AmiMaps downloads only what you look at plus one ring around the
+window, keeps everything on disk and revalidates old tiles instead of
+downloading them again.
+
+Licence and source
+------------------
+MIT licence, see LICENSE. Source code: https://github.com/uirapuru/amimaps
+The 68040 c2p routines are by Mikael Kalms (public domain).
+zlib by Jean-loup Gailly and Mark Adler.
+
+History
+-------
+0.1 (21.12.2026) first release
