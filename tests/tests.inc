@@ -73,3 +73,8 @@ T_RUN(test_stats_time);
 T_RUN(test_simplify_line);
 T_RUN(test_smooth_window);
 T_RUN(test_profile);
+T_RUN(test_srtm_interp);
+T_RUN(test_srtm_void);
+T_RUN(test_srtm_missing);
+T_RUN(test_srtm_edge);
+T_RUN(test_srtm_fill_keep);
