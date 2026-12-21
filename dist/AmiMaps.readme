@@ -2,7 +2,7 @@ Short:        OpenStreetMap viewer in a Workbench window
 Author:       Grzegorz Kaszuba
 Uploader:     @UPLOADER@
 Type:         comm/net
-Version:      0.1
+Version:      0.1.1
 Architecture: m68k-amigaos >= 3.2.0
 Requires:     bsdsocket.library (TCP/IP stack), AmiSSL 5
 Distribution: Aminet
@@ -67,4 +67,6 @@ zlib by Jean-loup Gailly and Mark Adler.
 
 History
 -------
+0.1.1 (22.12.2026) fix: 0.1 never downloaded tiles, it showed only
+                   tiles already on disk
 0.1 (21.12.2026) first release

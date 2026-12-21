@@ -22,7 +22,7 @@
 #include "amiga/render.h"
 
 unsigned long __stack = 65536;   /* swapped in by libnix (see Makefile) */
-static const char version[] __attribute__((used)) = "$VER: AmiMaps " AM_VERSION " (21.12.2026)";
+static const char version[] __attribute__((used)) = "$VER: AmiMaps " AM_VERSION " (22.12.2026)";
 
 #define VIEW_FILE "ENVARC:AmiMaps.view"
 #define IDLE_SECS 1

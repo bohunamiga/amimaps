@@ -150,14 +150,16 @@ static int tcp_connect(am_conn *c)
 
 static int connect_tls(am_conn *c)
 {
-    if ((int32_t)(am_ms() - c->down_until) < 0) return -1;   /* network was down a moment ago */
+    /* down_until == 0: never failed. am_ms() counts from 1978 and wraps, so 0 is not "long ago". */
+    if (c->down_until && (int32_t)(am_ms() - c->down_until) < 0) return -1;   /* network was down a moment ago */
+    c->down_until = 0;
     if (!c->have_addr) {
         struct hostent *he = gethostbyname((STRPTR)c->host);
-        if (!he) { c->down_until = am_ms() + DOWN_MS; return -1; }
+        if (!he) { c->down_until = (am_ms() + DOWN_MS) | 1; return -1; }
         memcpy(&c->addr, he->h_addr, sizeof c->addr);
         c->have_addr = 1;
     }
-    if (tcp_connect(c) != 0) { drop(c); c->down_until = am_ms() + DOWN_MS; return -1; }
+    if (tcp_connect(c) != 0) { drop(c); c->down_until = (am_ms() + DOWN_MS) | 1; return -1; }
     c->ssl = SSL_new(c->ctx);
     if (!c->ssl) { drop(c); return -1; }
     SSL_set_fd(c->ssl, c->sock);
