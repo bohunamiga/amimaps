@@ -36,3 +36,7 @@ T_RUN(test_http_garbage);
 T_RUN(test_http_close);
 T_RUN(test_http_chunked);
 T_RUN(test_http_chunked_partial);
+T_RUN(test_queue_order);
+T_RUN(test_queue_replace);
+T_RUN(test_queue_in_flight);
+T_RUN(test_queue_backoff);
