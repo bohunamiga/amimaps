@@ -11,3 +11,9 @@ Stan: etap 1 w budowie (mapa w oknie, przesuwanie, zmiana skali, pamięć podrę
 - `make install` — kopiuje program do `Work:AmiMaps` emulatora z `~/Pulpit/amiga1200`.
 
 Mapa: © OpenStreetMap contributors (https://www.openstreetmap.org/copyright).
+
+## Pomiary
+
+| Pomiar | Gdzie | Wynik |
+|---|---|---|
+| Dekodowanie kafla PNG (`make bench-host`) | Linux, Ryzen | 0,16 ms |

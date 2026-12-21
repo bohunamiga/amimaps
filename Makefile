@@ -32,3 +32,9 @@ install:
 
 clean:
 	rm -rf build
+
+.PHONY: bench-host
+bench-host:
+	@mkdir -p build
+	$(HOST_CC) -std=c99 -O2 -Isrc -o build/bench_png bench/bench_png.c tests/tutil.c src/core/png.c -lz
+	./build/bench_png

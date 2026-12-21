@@ -10,3 +10,8 @@ T_RUN(test_view_zoom_limits);
 T_RUN(test_view_wanted_order);
 T_RUN(test_view_wanted_zoom0);
 T_RUN(test_view_grid9_count);
+T_RUN(test_png_osm_tiles);
+T_RUN(test_png_other_formats);
+T_RUN(test_png_truncated);
+T_RUN(test_png_not_png);
+T_RUN(test_png_interlaced);
