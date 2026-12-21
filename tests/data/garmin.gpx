@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<gpx xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxx="http://www.garmin.com/xmlschemas/GpxExtensions/v3" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1" creator="eTrex 32x" version="1.1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">
+  <metadata><link href="http://www.garmin.com"><text>Garmin International</text></link><time>2026-08-01T06:12:03Z</time></metadata>
+  <!-- waypoint with a symbol -->
+  <wpt lat="52.2297000" lon="21.0122000"><ele>110.5</ele><time>2026-08-01T06:00:00Z</time><name>Start &amp; meta</name><cmt>komentarz</cmt><desc><![CDATA[Pałac <Kultury>]]></desc><sym>Flag, Blue</sym></wpt>
+  <trk>
+    <name>Poranny bieg</name>
+    <extensions><gpxx:TrackExtension><gpxx:DisplayColor>Red</gpxx:DisplayColor></gpxx:TrackExtension></extensions>
+    <trkseg>
+      <trkpt lat="52.229700000" lon="21.012200000"><ele>110.0</ele><time>2026-08-01T06:12:03.000Z</time><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>121</gpxtpx:hr><gpxtpx:cad>80</gpxtpx:cad></gpxtpx:TrackPointExtension></extensions></trkpt>
+      <trkpt lon='21.012900123' lat='52.230100456'><ele>111.2</ele><time>2026-08-01T06:12:13Z</time><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>125</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions></trkpt>
+      <trkpt lat="52.2306" lon="21.0135"><ele>112.75</ele><time>2026-08-01T08:12:23+02:00</time></trkpt>
+    </trkseg>
+  </trk>
+  <extensions><gpxx:Note>tail</gpxx:Note></extensions>
+</gpx>
