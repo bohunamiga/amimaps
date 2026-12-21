@@ -15,3 +15,8 @@ T_RUN(test_png_other_formats);
 T_RUN(test_png_truncated);
 T_RUN(test_png_not_png);
 T_RUN(test_png_interlaced);
+T_RUN(test_pal_nearest_exact);
+T_RUN(test_pal_tile_error);
+T_RUN(test_pen_plan_full);
+T_RUN(test_pen_plan_16);
+T_RUN(test_map_to_pens_bayer);
