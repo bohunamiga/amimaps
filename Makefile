@@ -1,0 +1,34 @@
+# Host tests (Linux gcc) and cross build for AmigaOS 3.2 / 68040.
+CORE_SRC := $(wildcard src/core/*.c)
+HOST_SRC := $(wildcard src/host/*.c)
+TEST_SRC := $(wildcard tests/*.c)
+
+HOST_CC     ?= gcc
+HOST_CFLAGS := -std=c99 -O2 -g -Wall -Wextra -Werror -fsanitize=address,undefined -Isrc
+HOST_LIBS   := -lz -lm
+
+AMIGA_CC     := m68k-amigaos-gcc
+AMIGA_CFLAGS := -std=gnu99 -m68040 -mhard-float -O2 -noixemul -Wall -Wextra -Isrc
+AMIGA_LIBS   := -lz -lm
+AMIGA_SRC    := $(CORE_SRC) $(filter-out src/amiga/fetchtest.c,$(wildcard src/amiga/*.c))
+
+.PHONY: test amiga install clean
+test: build/tests
+	./build/tests
+
+build/tests: $(CORE_SRC) $(HOST_SRC) $(TEST_SRC) $(wildcard src/*/*.h tests/*.h tests/*.inc)
+	@mkdir -p build
+	$(HOST_CC) $(HOST_CFLAGS) -o $@ $(CORE_SRC) $(HOST_SRC) $(TEST_SRC) $(HOST_LIBS)
+
+amiga:
+	scripts/cross.sh make build/AmiMaps
+
+build/AmiMaps: $(AMIGA_SRC) $(wildcard src/*/*.h)
+	@mkdir -p build
+	$(AMIGA_CC) $(AMIGA_CFLAGS) -o $@ $(AMIGA_SRC) $(AMIGA_LIBS)
+
+install:
+	scripts/install.sh
+
+clean:
+	rm -rf build
