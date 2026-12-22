@@ -7,6 +7,9 @@
 #include <proto/intuition.h>
 #include <proto/gadtools.h>
 #include <proto/graphics.h>
+#include <intuition/sghooks.h>
+#include <devices/inputevent.h>
+#include <clib/alib_protos.h>
 #include "amiga/searchwin.h"
 #include "amiga/strings.h"
 #include "core/text.h"
@@ -26,6 +29,23 @@ static char labels[AM_SEARCH_MAX + 1][128];
 static am_place places[AM_SEARCH_MAX];
 static int nplaces, idle, dirty;
 static char typed[QMAX + 1], sent[3 * QMAX + 1];
+static struct Hook edit_hook;
+
+/* Keys with Amiga held are commands, not text: without menus in this window Intuition would
+   type them into the field (Amiga+F wrote an "f"). */
+static ULONG edit_fn(struct Hook *h, struct SGWork *sgw, ULONG *msg)
+{
+    (void)h;
+    if (*msg != SGH_KEY) return 0;
+    if (sgw->IEvent->ie_Code == 0x45) {   /* Esc: leave the field with code 27, the window closes */
+        sgw->Actions = (sgw->Actions | SGA_END) & ~SGA_USE;
+        sgw->Code = 27;
+        return 1;
+    }
+    if (sgw->EditOp == EO_INSERTCHAR || sgw->EditOp == EO_REPLACECHAR)
+        if (sgw->IEvent->ie_Qualifier & (IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND)) sgw->Actions &= ~SGA_USE;
+    return 1;
+}
 
 static void set_list(int n, const char *message)
 {
@@ -67,7 +87,10 @@ int am_searchwin_open(struct Window *parent)
     ng.ng_LeftEdge = 12 + lw + 8; ng.ng_TopEdge = bt + 6; ng.ng_Width = width - ng.ng_LeftEdge - 12;
     ng.ng_Height = fh + 6; ng.ng_GadgetText = (STRPTR)T(MSG_SEARCH_LABEL); ng.ng_GadgetID = G_TEXT;
     ng.ng_Flags = PLACETEXT_LEFT;
-    g = text_g = CreateGadget(STRING_KIND, g, &ng, GTST_MaxChars, QMAX, GTST_String, (ULONG)typed, TAG_DONE);
+    edit_hook.h_Entry = (HOOKFUNC)HookEntry;
+    edit_hook.h_SubEntry = (HOOKFUNC)edit_fn;
+    g = text_g = CreateGadget(STRING_KIND, g, &ng, GTST_MaxChars, QMAX, GTST_String, (ULONG)typed,
+                              GTST_EditHook, (ULONG)&edit_hook, TAG_DONE);
     ng.ng_LeftEdge = 12; ng.ng_TopEdge += fh + 12; ng.ng_Width = width - 24; ng.ng_Height = rows * (fh + 2) + 4;
     ng.ng_GadgetText = NULL; ng.ng_GadgetID = G_LIST; ng.ng_Flags = 0;
     items.lh_Head = (struct Node *)&items.lh_Tail; items.lh_Tail = NULL; items.lh_TailPred = (struct Node *)&items.lh_Head;
@@ -155,6 +178,7 @@ int am_searchwin_handle(char *q, int qmax, am_place *pick)
             break;
         case IDCMP_GADGETUP:
             if (gad->GadgetID == G_LIST) { if ((int)code < nplaces) chosen = code; }
+            else if (gad->GadgetID == G_TEXT && code == 27) closed = 1;   /* Esc while typing */
             else if (gad->GadgetID == G_TEXT) {
                 strcpy(typed, current());
                 dirty = 0;
