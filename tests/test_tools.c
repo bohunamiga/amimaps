@@ -3,6 +3,7 @@
 #include <math.h>
 #include "t.h"
 #include "core/tools.h"
+#include "core/cache.h"
 #include "core/platform.h"
 
 #define DIR "build/tools_srtm"
@@ -108,6 +109,27 @@ void test_prefs_roundtrip(void)
     T_EQ_INT(am_prefs_load(&b, "build/prefs_test"), 0);
     T_ASSERT(strcmp(b.srtm, "DH1:Maps/SRTM 3") == 0);
     T_ASSERT(strcmp(b.cache, "Work:AmiMaps/Cache") == 0);
+    T_EQ_INT(b.cache_on, 1);
+    T_EQ_INT(b.cache_mb, AM_CACHE_MB_DEFAULT);
+    a.cache_on = 0; a.cache_mb = 64;
+    T_EQ_INT(am_prefs_save(&a, "build/prefs_test"), 0);
+    T_EQ_INT(am_prefs_load(&b, "build/prefs_test"), 0);
+    T_EQ_INT(b.cache_on, 0);
+    T_EQ_INT(b.cache_mb, 64);
+    {   /* a 0.2 file has two lines: cache settings keep their defaults; limits are clamped */
+        FILE *f = fopen("build/prefs_old", "w");
+        fputs("A:Cache\nB:SRTM\n", f);
+        fclose(f);
+        am_prefs_defaults(&b, "X:");
+        T_EQ_INT(am_prefs_load(&b, "build/prefs_old"), 0);
+        T_EQ_INT(b.cache_on, 1);
+        T_EQ_INT(b.cache_mb, AM_CACHE_MB_DEFAULT);
+        f = fopen("build/prefs_old", "w");
+        fputs("A:Cache\nB:SRTM\n1\n999999\n", f);
+        fclose(f);
+        T_EQ_INT(am_prefs_load(&b, "build/prefs_old"), 0);
+        T_EQ_INT(b.cache_mb, AM_CACHE_MB_MAX);
+    }
     T_ASSERT(am_prefs_load(&b, "build/no_such_prefs") != 0);
-    T_ASSERT(strcmp(b.cache, "Work:AmiMaps/Cache") == 0);
+    T_ASSERT(strcmp(b.cache, "A:Cache") == 0);   /* a failed load keeps what was there */
 }

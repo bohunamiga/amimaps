@@ -225,6 +225,36 @@ void am_overlay_draw(const am_gpx *g, const am_view *v, int x0, int y0, int w, i
     }
 }
 
+void am_overlay_marks(const am_view *v, int x0, int y0, int w, int h, uint8_t *px, int stride,
+                      const am_line *measure, uint8_t line_pen, const am_wpt *pin, uint8_t pin_pen, uint8_t outline)
+{
+    canvas c;
+    int k;
+    c.px = px; c.stride = stride; c.x0 = x0; c.y0 = y0; c.w = w; c.h = h;
+    if (measure && measure->n) {
+        int32_t x, y, W = (int32_t)AM_TILE << v->zoom, s = AM_ZMAX - v->zoom;
+        am_overlay_screen(v, &measure->pts[0].w, &x, &y);
+        box(&c, x, y, 2, outline, 0);
+        for (k = 1; k < measure->n; k++) {
+            int32_t d = (measure->pts[k].w.x >> s) - (measure->pts[k - 1].w.x >> s), ny;
+            if (d >= W / 2) d -= W; else if (d < -W / 2) d += W;
+            ny = (int32_t)(measure->pts[k].w.y >> s) - ((v->cy >> s) - v->h / 2);
+            seg(&c, x, y, x + d, ny, line_pen);
+            x += d;
+            y = ny;
+            box(&c, x, y, 2, outline, 0);
+        }
+    }
+    if (pin) {   /* a pin: a filled square on a short stem */
+        int32_t x, y;
+        am_overlay_screen(v, pin, &x, &y);
+        seg(&c, x, y, x, y - 8, outline);
+        box(&c, x, y - 11, 4, outline, 0);
+        box(&c, x, y - 11, 3, pin_pen, 1);
+        box(&c, x, y, 1, pin_pen, 1);
+    }
+}
+
 int am_overlay_hit(const am_gpx *g, const am_view *v, int sx, int sy, int r, int *line, int *pt)
 {
     int i, k, found = 0;

@@ -119,3 +119,35 @@ void test_overlay_dense_vertices(void)
     am_gpx_free(&g);
     am_overlay_free();
 }
+
+void test_overlay_marks(void)
+{
+    am_gpx m;
+    am_view v;
+    am_pt p;
+    am_wpt pin;
+    int l;
+    uint8_t *px = calloc(200, 100);
+    am_gpx_init(&m);
+    l = am_gpx_line_new(&m, AM_LINE_RTE, 0);
+    memset(&p, 0, sizeof p);
+    am_gpx_pt_set(&p, 52, 20.999);
+    am_gpx_pts_replace(&m, l, 0, 0, &p, 1);
+    am_gpx_pt_set(&p, 52, 21.001);
+    am_gpx_pts_replace(&m, l, 1, 0, &p, 1);
+    view_at(&v, 52, 21, 15, 200, 100);
+    am_geo_to_world(52.0005, 21.0005, &pin);
+    am_overlay_marks(&v, 0, 0, 200, 100, px, 200, &m.lines[l], 7, &pin, 8, 6);
+    T_EQ_INT(px[50 * 200 + 100], 7);           /* measured line through the centre */
+    {
+        int32_t x, y;
+        am_overlay_screen(&v, &pin, &x, &y);
+        T_EQ_INT(px[y * 200 + x], 8);           /* the pin */
+    }
+    memset(px, 0, 200 * 100);
+    am_overlay_marks(&v, 0, 0, 200, 100, px, 200, NULL, 7, NULL, 8, 6);   /* nothing to draw */
+    for (l = 0; l < 200 * 100 && !px[l]; l++) ;
+    T_EQ_INT(l, 200 * 100);
+    free(px);
+    am_gpx_free(&m);
+}

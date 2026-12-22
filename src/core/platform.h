@@ -16,4 +16,8 @@ int am_fseek(am_file *f, long pos);               /* absolute position, 0 ok */
 long am_fsize(am_file *f);
 int am_fclose(am_file *f);                        /* 0 ok (all data written) */
 int am_freplace(const char *tmp, const char *path);   /* rename tmp over path, 0 ok */
+int am_fremove(const char *path);                     /* a file or an empty drawer, 0 ok */
+/* Calls fn for every entry of a drawer (do not delete inside fn); mtime in am_now() seconds.
+   0 ok, -1 when the drawer cannot be read. */
+int am_dir_list(const char *path, void (*fn)(void *ctx, const char *name, int is_dir, uint32_t mtime), void *ctx);
 #endif

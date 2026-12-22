@@ -26,9 +26,13 @@
 #include "core/doc.h"
 #include "core/overlay.h"
 #include "core/tools.h"
+#include "core/track.h"
 #include "core/text.h"
 #include "amiga/profile.h"
 #include "amiga/strings.h"
+#include "amiga/searchwin.h"
+#include "core/search.h"
+#include "core/cache.h"
 
 unsigned long __stack = 65536;   /* swapped in by libnix (see Makefile) */
 static const char version[] __attribute__((used)) = "$VER: AmiMaps " AM_VERSION " (22.12.2026)";
@@ -47,15 +51,15 @@ static uint32_t disk_ms[20];
 static int disk_n;
 
 enum { M_OPEN = 1, M_SAVE, M_SAVEAS, M_QUIT, M_UNDO, M_REDO, M_DELETE, M_SPLIT, M_JOIN, M_WPT,
-       M_ZIN, M_ZOUT, M_FIT, M_FILL, M_PROFILE, M_STATS, M_SIMPLIFY, M_SMOOTH, M_SETTINGS,
+       M_ZIN, M_ZOUT, M_FIT, M_SEARCH, M_FILL, M_PROFILE, M_STATS, M_SIMPLIFY, M_SMOOTH, M_SETTINGS, M_CACHE, M_CACHE_CLEAR,
        M_MODE /* + mode */ };
 #define MODE_MENU 4   /* menu number of "Mode" */
 #define PREFS_FILE "ENVARC:AmiMaps.prefs"
-enum { MODE_PAN, MODE_SELECT, MODE_APPEND, MODE_NEWTRK, MODE_NEWRTE, MODE_WPT, NMODES };
-static const int mode_names[NMODES] = { MSG_ST_PAN, MSG_ST_SELECT, MSG_ST_APPEND, MSG_ST_NEWTRK, MSG_ST_NEWRTE, MSG_ST_WPT };
+enum { MODE_PAN, MODE_SELECT, MODE_APPEND, MODE_NEWTRK, MODE_NEWRTE, MODE_WPT, MODE_MEASURE, NMODES };
+static const int mode_names[NMODES] = { MSG_ST_PAN, MSG_ST_SELECT, MSG_ST_APPEND, MSG_ST_NEWTRK, MSG_ST_NEWRTE, MSG_ST_WPT, MSG_ST_MEASURE };
 
 #define L(id) ((STRPTR)(ULONG)(id + 1))   /* catalog id, replaced by the text at start (0 = no label) */
-#define MX(k) (0x3F & ~(1 << (k)))
+#define MX(k) (0x7F & ~(1 << (k)))
 static struct NewMenu menu_def[] = {
     { NM_TITLE, L(MSG_PROJECT), 0, 0, 0, 0 },
     { NM_ITEM, L(MSG_OPEN), (STRPTR)"O", 0, 0, (APTR)M_OPEN },
@@ -74,6 +78,7 @@ static struct NewMenu menu_def[] = {
     { NM_ITEM, L(MSG_ZIN), (STRPTR)"+", 0, 0, (APTR)M_ZIN },
     { NM_ITEM, L(MSG_ZOUT), (STRPTR)"-", 0, 0, (APTR)M_ZOUT },
     { NM_ITEM, L(MSG_FIT), (STRPTR)"W", 0, 0, (APTR)M_FIT },
+    { NM_ITEM, L(MSG_SEARCH), (STRPTR)"F", 0, 0, (APTR)M_SEARCH },
     { NM_TITLE, L(MSG_TOOLS), 0, 0, 0, 0 },
     { NM_ITEM, L(MSG_FILL), (STRPTR)"E", 0, 0, (APTR)M_FILL },
     { NM_ITEM, L(MSG_PROFILE), (STRPTR)"P", 0, 0, (APTR)M_PROFILE },
@@ -82,6 +87,8 @@ static struct NewMenu menu_def[] = {
     { NM_ITEM, L(MSG_SMOOTH), 0, 0, 0, (APTR)M_SMOOTH },
     { NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
     { NM_ITEM, L(MSG_SETTINGS), 0, 0, 0, (APTR)M_SETTINGS },
+    { NM_ITEM, L(MSG_CACHE_MENU), 0, 0, 0, (APTR)M_CACHE },
+    { NM_ITEM, L(MSG_CACHE_CLEAR), 0, 0, 0, (APTR)M_CACHE_CLEAR },
     { NM_TITLE, L(MSG_MODE), 0, 0, 0, 0 },
     { NM_ITEM, L(MSG_MODE_PAN), 0, CHECKIT | CHECKED, MX(0), (APTR)(M_MODE + 0) },
     { NM_ITEM, L(MSG_MODE_SELECT), 0, CHECKIT, MX(1), (APTR)(M_MODE + 1) },
@@ -89,6 +96,7 @@ static struct NewMenu menu_def[] = {
     { NM_ITEM, L(MSG_MODE_NEWTRK), 0, CHECKIT, MX(3), (APTR)(M_MODE + 3) },
     { NM_ITEM, L(MSG_MODE_NEWRTE), 0, CHECKIT, MX(4), (APTR)(M_MODE + 4) },
     { NM_ITEM, L(MSG_MODE_WPT), 0, CHECKIT, MX(5), (APTR)(M_MODE + 5) },
+    { NM_ITEM, L(MSG_MODE_MEASURE), 0, CHECKIT, MX(6), (APTR)(M_MODE + 6) },
     { NM_END, 0, 0, 0, 0, 0 }
 };
 
@@ -97,6 +105,9 @@ static struct Menu *menus;
 static int mode = MODE_PAN;
 static char title[160];
 static am_prefs prefs;
+static am_gpx measure;          /* line 0: the points of the distance measurement */
+static am_wpt pin;              /* last found place */
+static int have_pin;
 static am_srtm *srtm;
 static struct Screen *pub;
 
@@ -132,7 +143,15 @@ static void show_status(void)
     double lat, lon;
     c.x = view.cx; c.y = view.cy;
     am_world_to_geo(&c, &lat, &lon);
-    if (am_fetch_offline())
+    if (mode == MODE_MEASURE) {
+        if (measure.n && measure.lines[0].n >= 2) {
+            am_stats st;
+            char d[32];
+            am_track_stats(&measure.lines[0], 0, &st);
+            am_format_distance(st.length_m, d, sizeof d);
+            snprintf(s, sizeof s, T(MSG_DISTANCE), d);
+        } else snprintf(s, sizeof s, "%s", T(MSG_MEASURE_HINT));
+    } else if (am_fetch_offline())
         snprintf(s, sizeof s, "%.4f %.4f  z=%d  %s  %s", lat, lon, view.zoom, T(MSG_OFFLINE), T(mode_names[mode]));
     else
         snprintf(s, sizeof s, "%.4f %.4f  z=%d  %s=%d  %s", lat, lon, view.zoom, T(MSG_QUEUE), am_fetch_pending(), T(mode_names[mode]));
@@ -198,6 +217,12 @@ static int take_tiles(void)
     while ((m = (struct am_tile_msg *)GetMsg(tile_port)) != NULL) {
         uint32_t t0 = am_ms();
         uint8_t *slot;
+        if (m->msg.mn_Length == sizeof(struct am_search_msg)) {
+            struct am_search_msg *sm = (struct am_search_msg *)m;
+            am_searchwin_results(sm->query, sm->places, sm->n);
+            ReplyMsg(&m->msg);
+            continue;
+        }
         if (nkeep < 0) nkeep = am_view_grid9(&view, keep);
         slot = am_store_put(&store, &m->id, keep, nkeep);
         am_pal_map_to_pens(m->map_px, am_render_mix, slot);
@@ -455,11 +480,53 @@ static void move_cancel(void)
     doc_changed();
 }
 
+/* ---- distance measurement and the found-place pin: drawn over the map, not part of the GPX ---- */
+
+static void marks_changed(void)
+{
+    am_render_set_marks(measure.n && measure.lines[0].n ? &measure.lines[0] : NULL, have_pin ? &pin : NULL);
+    am_render_all(&view, &store);
+    show_status();
+}
+
+static void measure_add(int x, int y)
+{
+    am_pt p;
+    if (!measure.n && am_gpx_line_new(&measure, AM_LINE_RTE, 0) < 0) return;
+    screen_point(x, y, &p);
+    am_gpx_pts_replace(&measure, 0, measure.lines[0].n, 0, &p, 1);
+    marks_changed();
+}
+
+static void measure_undo(int all)
+{
+    if (!measure.n || !measure.lines[0].n) return;
+    if (all) am_gpx_pts_replace(&measure, 0, 0, measure.lines[0].n, NULL, 0);
+    else am_gpx_pts_replace(&measure, 0, measure.lines[0].n - 1, 1, NULL, 0);
+    marks_changed();
+}
+
+static void go_to_place(const am_place *pl)
+{
+    am_geo_to_world(pl->lat, pl->lon, &pin);
+    have_pin = 1;
+    view.cx = pin.x;
+    view.cy = pin.y;
+    view.zoom = am_search_zoom(pl, view.w, view.h);
+    am_view_pan(&view, 0, 0);   /* clamps y */
+    marks_changed();
+    view_changed();
+}
+
 static void click_edit(int x, int y, int dbl, int *pan_drag)
 {
     am_pt p;
     int l, k;
     switch (mode) {
+    case MODE_MEASURE:
+        (void)dbl;
+        measure_add(x, y);
+        break;
     case MODE_SELECT:
         if (am_overlay_hit(&doc.g, &view, x, y, 6, &l, &k)) {
             doc.sel_line = l;
@@ -664,6 +731,38 @@ static void tool_settings(void)
     if (am_prefs_save(&prefs, PREFS_FILE)) message(T(MSG_PREFS_FAIL));
 }
 
+static unsigned long cache_mb_used(void) { return (unsigned long)((am_fetch_cache_bytes() + 524288u) >> 20); }
+
+static void tool_cache(void)
+{
+    char title[160], limit[16], empty[4] = "";
+    int on = prefs.cache_on;
+    long mb;
+    snprintf(title, sizeof title, T(MSG_CACHE_TITLE), cache_mb_used(), am_fetch_cache_scanning() ? T(MSG_CACHE_COUNTING) : "");
+    snprintf(limit, sizeof limit, "%d", prefs.cache_mb);
+    if (!am_ui_form(win, title, T(MSG_CACHE_LIMIT), limit, NULL, empty, 6, T(MSG_CACHE_ON), &on)) return;
+    mb = strtol(limit, NULL, 10);
+    if (mb < AM_CACHE_MB_MIN) mb = AM_CACHE_MB_MIN;
+    if (mb > AM_CACHE_MB_MAX) mb = AM_CACHE_MB_MAX;
+    prefs.cache_mb = (int)mb;
+    prefs.cache_on = on != 0;
+    am_fetch_cache_config(prefs.cache_on, (uint32_t)prefs.cache_mb << 20);
+    if (am_prefs_save(&prefs, PREFS_FILE)) message(T(MSG_PREFS_FAIL));
+}
+
+static void tool_cache_clear(void)
+{
+    char text[200];
+    int n;
+    snprintf(text, sizeof text, T(MSG_CACHE_CLEAR_ASK), cache_mb_used());
+    if (am_ui_ask(win, T(MSG_CACHE_MENU), text, T(MSG_DELETE_CANCEL)) != 1) return;
+    am_ui_busy(win, 1);
+    n = am_fetch_cache_clear();
+    am_ui_busy(win, 0);
+    snprintf(text, sizeof text, T(MSG_CACHE_CLEARED), n);
+    message(text);
+}
+
 /* Returns 1 when the program should quit. */
 static int menu_command(int id)
 {
@@ -690,12 +789,15 @@ static int menu_command(int id)
     case M_ZIN: zoom_at(1, view.w / 2, view.h / 2); break;
     case M_ZOUT: zoom_at(-1, view.w / 2, view.h / 2); break;
     case M_FIT: fit_all(); break;
+    case M_SEARCH: if (am_searchwin_open(win)) message(T(MSG_NO_MEMORY)); break;
     case M_FILL: tool_fill(); break;
     case M_PROFILE: tool_profile(); break;
     case M_STATS: tool_stats(); break;
     case M_SIMPLIFY: tool_simplify(); break;
     case M_SMOOTH: tool_smooth(); break;
     case M_SETTINGS: tool_settings(); break;
+    case M_CACHE: tool_cache(); break;
+    case M_CACHE_CLEAR: tool_cache_clear(); break;
     default:
         if (id >= M_MODE && id < M_MODE + NMODES) set_mode(id - M_MODE);
     }
@@ -719,6 +821,7 @@ int main(int argc, char **argv)
 
     am_ms();   /* opens timer.device before the fetcher process may use it */
     if (am_doc_init(&doc)) return 20;
+    am_gpx_init(&measure);
     if (argc == 0) {
         /* Workbench: a GPX project icon double-clicked with AmiMaps as default tool comes as the second arg */
         struct WBStartup *wbs = (struct WBStartup *)argv;
@@ -778,6 +881,7 @@ int main(int argc, char **argv)
     am_prefs_defaults(&prefs, root);
     am_prefs_load(&prefs, PREFS_FILE);
     pub = scr;
+    am_fetch_cache_config(prefs.cache_on, (uint32_t)prefs.cache_mb << 20);
     if (am_fetch_start(tile_port, prefs.cache, !args[4]) < 0) { printf("AmiMaps: cannot start the loader\n"); goto out; }
 
     am_render_resize(&view);
@@ -792,7 +896,7 @@ int main(int argc, char **argv)
         struct IntuiMessage *im;
         int pdx = 0, pdy = 0, moved = 0, movex = 0, movey = 0;
         ULONG sig = Wait(1L << win->UserPort->mp_SigBit | 1L << tile_port->mp_SigBit |
-                         1L << timer_port->mp_SigBit | am_profile_sigmask() | SIGBREAKF_CTRL_C);
+                         1L << timer_port->mp_SigBit | am_profile_sigmask() | am_searchwin_sigmask() | SIGBREAKF_CTRL_C);
         if (sig & SIGBREAKF_CTRL_C) quit = 1;
         if (GetMsg(timer_port)) {
             timer_busy = 0;
@@ -801,6 +905,18 @@ int main(int argc, char **argv)
             if (!am_fetch_offline() && !visible_ready()) timer_restart(RETRY_SECS);
         }
         if (take_tiles()) show_status();
+        if (sig & am_searchwin_sigmask()) {
+            char q[128];
+            am_place pl;
+            int r = am_searchwin_handle(q, sizeof q, &pl);
+            if (r == AM_SW_QUERY) {
+                am_wpt c;
+                double lat, lon;
+                c.x = view.cx; c.y = view.cy;
+                am_world_to_geo(&c, &lat, &lon);
+                am_fetch_search(q, lat, lon, view.zoom);   /* places near the map centre come first */
+            } else if (r == AM_SW_PICK) go_to_place(&pl);
+        }
         if (sig & am_profile_sigmask()) {
             int k = am_profile_handle();
             if (k >= 0 && doc.sel_line >= 0) {
@@ -860,15 +976,17 @@ int main(int argc, char **argv)
                 else if (code == 0x4D) pdy += view.h / 4;
                 else if (code == 0x4E) pdx += view.w / 4;
                 else if (code == 0x4F) pdx -= view.w / 4;
-                else if (code >= 0x50 && code < 0x50 + NMODES) set_mode(code - 0x50);   /* F1..F6 */
+                else if (code >= 0x50 && code < 0x50 + NMODES) set_mode(code - 0x50);   /* F1..F7 */
                 break;
             case IDCMP_VANILLAKEY:
                 move_cancel();
                 if (code == '+' || code == '=') zoom_at(1, view.w / 2, view.h / 2);
                 else if (code == '-') zoom_at(-1, view.w / 2, view.h / 2);
-                else if (code == 27) {   /* Esc ends drawing, then deselects */
+                else if (mode == MODE_MEASURE && (code == 27 || code == 8 || code == 127)) measure_undo(code == 27);
+                else if (code == 27) {   /* Esc ends drawing, then deselects, then removes the pin */
                     if (mode == MODE_APPEND || mode == MODE_NEWTRK || mode == MODE_NEWRTE) set_mode(MODE_SELECT);
                     else if (doc.sel_line >= 0) { doc.sel_line = doc.sel_pt = -1; doc_changed(); }
+                    else if (have_pin) { have_pin = 0; marks_changed(); }
                 } else if (code == 8 || code == 127) delete_selected();   /* Backspace, Del */
                 break;
             case IDCMP_MENUPICK: {
@@ -902,6 +1020,9 @@ out:
     }
     if (menus) FreeMenus(menus);
     am_render_set_gpx(NULL, -1, -1);
+    am_render_set_marks(NULL, NULL);
+    am_searchwin_close();
+    am_gpx_free(&measure);
     am_profile_close();
     if (srtm) am_srtm_close(srtm);
     am_overlay_free();

@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "core/tools.h"
+#include "core/cache.h"
 #include "core/platform.h"
 
 static int is_path(const am_gpx *g, int i) { return g->lines[i].kind != AM_LINE_WPT; }
@@ -119,13 +120,15 @@ void am_prefs_defaults(am_prefs *p, const char *progdir)
 {
     join(p->cache, progdir, "Cache");
     join(p->srtm, progdir, "SRTM");
+    p->cache_on = 1;
+    p->cache_mb = AM_CACHE_MB_DEFAULT;
 }
 
-/* Two lines: cache drawer, SRTM drawer. */
+/* Lines: cache drawer, SRTM drawer, then (since 0.3) cache on 0/1 and its limit in MB. */
 int am_prefs_load(am_prefs *p, const char *path)
 {
     am_file *f = am_fopen(path, 0);
-    char buf[600], *nl, *second;
+    char buf[600], *nl, *second, *rest = NULL;
     long n;
     if (!f) return -1;
     n = am_fread(f, buf, sizeof buf - 1);
@@ -136,10 +139,17 @@ int am_prefs_load(am_prefs *p, const char *path)
     if (!nl) return -1;
     *nl = 0;
     second = nl + 1;
-    if ((nl = strchr(second, '\n')) != NULL) *nl = 0;
+    if ((nl = strchr(second, '\n')) != NULL) { *nl = 0; rest = nl + 1; }
     if (!buf[0] || !second[0] || strlen(buf) > 255 || strlen(second) > 255) return -1;
     strcpy(p->cache, buf);
     strcpy(p->srtm, second);
+    if (rest && *rest) {
+        long on = 1, mb = AM_CACHE_MB_DEFAULT;
+        if (sscanf(rest, "%ld %ld", &on, &mb) >= 1) p->cache_on = on != 0;
+        if (mb < AM_CACHE_MB_MIN) mb = AM_CACHE_MB_MIN;
+        if (mb > AM_CACHE_MB_MAX) mb = AM_CACHE_MB_MAX;
+        p->cache_mb = (int)mb;
+    }
     return 0;
 }
 
@@ -147,7 +157,7 @@ int am_prefs_save(const am_prefs *p, const char *path)
 {
     char buf[600];
     am_file *f = am_fopen(path, 1);
-    int n = snprintf(buf, sizeof buf, "%s\n%s\n", p->cache, p->srtm);
+    int n = snprintf(buf, sizeof buf, "%s\n%s\n%d\n%d\n", p->cache, p->srtm, p->cache_on, p->cache_mb);
     if (!f) return -1;
     if (am_fwrite(f, buf, n) != n) { am_fclose(f); return -1; }
     return am_fclose(f);

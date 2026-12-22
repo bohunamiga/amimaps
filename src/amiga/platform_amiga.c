@@ -80,3 +80,23 @@ int am_freplace(const char *tmp, const char *path)
     DeleteFile((CONST_STRPTR)path);
     return Rename((CONST_STRPTR)tmp, (CONST_STRPTR)path) ? 0 : -1;
 }
+
+int am_fremove(const char *path) { return DeleteFile((CONST_STRPTR)path) ? 0 : -1; }
+
+int am_dir_list(const char *path, void (*fn)(void *ctx, const char *name, int is_dir, uint32_t mtime), void *ctx)
+{
+    BPTR lock = Lock((CONST_STRPTR)path, ACCESS_READ);
+    struct FileInfoBlock *fib;
+    if (!lock) return -1;
+    fib = AllocDosObject(DOS_FIB, NULL);
+    if (fib && Examine(lock, fib) && fib->fib_DirEntryType > 0) {
+        while (ExNext(lock, fib)) {
+            const struct DateStamp *ds = &fib->fib_Date;
+            fn(ctx, (const char *)fib->fib_FileName, fib->fib_DirEntryType > 0,
+               (uint32_t)ds->ds_Days * 86400u + (uint32_t)ds->ds_Minute * 60u + (uint32_t)ds->ds_Tick / TICKS_PER_SECOND);
+        }
+    }
+    if (fib) FreeDosObject(DOS_FIB, fib);
+    UnLock(lock);
+    return 0;
+}

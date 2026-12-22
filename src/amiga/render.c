@@ -36,6 +36,8 @@ static uint8_t bg, grey_a, grey_b;
 static char status[128];
 static const am_gpx *gpx;
 static int gpx_line = -1, gpx_pt = -1;
+static const am_line *mark_line;
+static const am_wpt *mark_pin;
 static am_overlay_pens opens;
 static LONG overlay_pens[6] = { -1, -1, -1, -1, -1, -1 };
 
@@ -166,6 +168,7 @@ static void fill_band(const am_view *v, am_store *st, int x, int y, int rows, in
     if (wy < 0 || wy >= world) {
         memset(chunky, bg, bw * rows);
         if (gpx) am_overlay_draw(gpx, v, x, y, bw, rows, chunky, bw, &opens, gpx_line, gpx_pt);
+    if (mark_line || mark_pin) am_overlay_marks(v, x, y, bw, rows, chunky, bw, mark_line, opens.sel, mark_pin, opens.trk, opens.outline);
         return;
     }
     id.z = v->zoom;
@@ -182,6 +185,7 @@ static void fill_band(const am_view *v, am_store *st, int x, int y, int rows, in
         wx = (wx + run) & (world - 1);
     }
     if (gpx) am_overlay_draw(gpx, v, x, y, bw, rows, chunky, bw, &opens, gpx_line, gpx_pt);
+    if (mark_line || mark_pin) am_overlay_marks(v, x, y, bw, rows, chunky, bw, mark_line, opens.sel, mark_pin, opens.trk, opens.outline);
 }
 
 static void put_band(int x, int y, int w, int rows, int bw)
@@ -366,4 +370,10 @@ void am_render_set_gpx(const am_gpx *g, int sel_line, int sel_pt)
     gpx = g;
     gpx_line = sel_line;
     gpx_pt = sel_pt;
+}
+
+void am_render_set_marks(const am_line *measure, const am_wpt *pin)
+{
+    mark_line = measure;
+    mark_pin = pin;
 }

@@ -2,6 +2,8 @@
 #include <errno.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <dirent.h>
+#include <unistd.h>
 #include "core/platform.h"
 
 #define AMIGA_EPOCH_OFFSET 252460800u /* 1978-01-01 minus 1970-01-01 */
@@ -26,6 +28,7 @@ uint32_t am_ms(void)
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 struct am_file { FILE *f; };
 
@@ -70,3 +73,22 @@ int am_fclose(am_file *f)
 }
 
 int am_freplace(const char *tmp, const char *path) { return rename(tmp, path) ? -1 : 0; }
+
+int am_fremove(const char *path) { return remove(path) == 0 ? 0 : -1; }
+
+int am_dir_list(const char *path, void (*fn)(void *ctx, const char *name, int is_dir, uint32_t mtime), void *ctx)
+{
+    DIR *d = opendir(path);
+    struct dirent *e;
+    char full[600];
+    if (!d) return -1;
+    while ((e = readdir(d)) != NULL) {
+        struct stat st;
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        snprintf(full, sizeof full, "%s/%s", path, e->d_name);
+        if (stat(full, &st) != 0) continue;
+        fn(ctx, e->d_name, S_ISDIR(st.st_mode), (uint32_t)st.st_mtime - AMIGA_EPOCH_OFFSET);
+    }
+    closedir(d);
+    return 0;
+}

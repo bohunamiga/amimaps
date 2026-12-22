@@ -13,7 +13,7 @@ void am_tool_stats(const am_gpx *g, int line, am_stats *s);                     
 /* Text for a requester. lab: 8 labels (points, length, ascent, descent, lowest, highest, time, speed) or NULL = English. */
 int am_tool_format_stats(const am_stats *s, const char *const *lab, char *out, int max);
 
-typedef struct { char cache[256], srtm[256]; } am_prefs;
+typedef struct { char cache[256], srtm[256]; int cache_on, cache_mb; } am_prefs;   /* cache_mb: disk limit */
 void am_prefs_defaults(am_prefs *p, const char *progdir);
 int am_prefs_load(am_prefs *p, const char *path);   /* 0 ok; on error p keeps its values */
 int am_prefs_save(const am_prefs *p, const char *path);

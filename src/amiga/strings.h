@@ -88,7 +88,26 @@
     X(MSG_SETTINGS_TITLE, "Settings") \
     X(MSG_CACHE_DIR, "Tile cache") \
     X(MSG_CACHE_RESTART, "The new tile cache drawer is used after AmiMaps restarts.") \
-    X(MSG_PREFS_FAIL, "Cannot save ENVARC:AmiMaps.prefs.")
+    X(MSG_PREFS_FAIL, "Cannot save ENVARC:AmiMaps.prefs.") \
+    X(MSG_SEARCH, "Find place...") \
+    X(MSG_SEARCH_TITLE, "Find place") \
+    X(MSG_SEARCH_LABEL, "Name") \
+    X(MSG_SEARCH_WAIT, "Searching...") \
+    X(MSG_SEARCH_NONE, "Nothing found.") \
+    X(MSG_SEARCH_FAIL, "No answer from the search service (network needed).") \
+    X(MSG_MODE_MEASURE, "F7 Measure distance") \
+    X(MSG_ST_MEASURE, "measure") \
+    X(MSG_DISTANCE, "Distance: %s") \
+    X(MSG_MEASURE_HINT, "Click points A, B, ...  Del removes the last one, Esc clears.") \
+    X(MSG_CACHE_MENU, "Tile cache...") \
+    X(MSG_CACHE_TITLE, "Tile cache: %lu MB used%s") \
+    X(MSG_CACHE_COUNTING, " (still counting)") \
+    X(MSG_CACHE_LIMIT, "Limit (MB)") \
+    X(MSG_CACHE_ON, "Keep tiles on disk") \
+    X(MSG_CACHE_CLEAR, "Clear tile cache...") \
+    X(MSG_CACHE_CLEAR_ASK, "Delete every saved tile (%lu MB)?\nThe map will need the network again.") \
+    X(MSG_DELETE_CANCEL, "Delete|Cancel") \
+    X(MSG_CACHE_CLEARED, "Deleted %d tiles.")
 
 enum {
 #define X(id, en) id,

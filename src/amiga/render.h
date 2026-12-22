@@ -23,4 +23,6 @@ void am_render_status(const char *text);                   /* status bar, OSM at
 void am_render_attribution(void);
 /* GPX drawn over the map in every band; NULL for none. sel_* = selected line/point or -1. */
 void am_render_set_gpx(const am_gpx *g, int sel_line, int sel_pt);
+/* Measurement line and the pin of a found place, drawn over everything; NULL for none. */
+void am_render_set_marks(const am_line *measure, const am_wpt *pin);
 #endif
