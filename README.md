@@ -2,7 +2,7 @@
 
 Przeglądarka map OpenStreetMap i edytor GPX dla AmigaOS 3.2 (68040 z FPU, 32 MB fast, AGA).
 
-Wersja 0.2: mapa w oknie, pamięć podręczna kafli, wczytywanie, edycja i zapis plików GPX, wysokości z SRTM, profil wysokości, statystyki, upraszczanie i wygładzanie śladu.
+Wersja 0.3: mapa w oknie, wyszukiwanie miejsc z podpowiedziami, pomiar odległości, pamięć podręczna kafli z limitem, wczytywanie, edycja i zapis plików GPX, wysokości z SRTM, profil wysokości, statystyki, upraszczanie i wygładzanie śladu.
 
 ## Użycie
 
@@ -23,6 +23,25 @@ AmiMaps [FILE=<plik.gpx>] [LAT=<szerokość>] [LON=<długość>] [ZOOM=<0..19>] 
 - Klawisze `+` i `-` zmieniają skalę, a strzałki przesuwają mapę o ćwierć okna.
 - Widok > Pokaż cały ślad (Amiga-W) dopasowuje mapę do wszystkich punktów pliku.
 
+### Wyszukiwanie
+
+Widok > Szukaj miejsca (Amiga-F) otwiera okno z polem tekstowym. Po wpisaniu trzech liter pod polem pojawia się lista miast, ulic i obiektów, a z każdą kolejną literą lista się zawęża. Wyżej stoją miejsca bliżej środka mapy. Return wybiera pierwszą pozycję, kliknięcie wybiera dowolną. Mapa przechodzi do wybranego miejsca i stawia na nim czerwony znacznik. `Esc` zamyka okno, a w oknie mapy zdejmuje znacznik.
+
+Podpowiedzi przychodzą z serwisu Photon (https://photon.komoot.io, dane OpenStreetMap), więc wyszukiwanie potrzebuje sieci.
+
+### Pomiar odległości
+
+F7 albo Tryb > Pomiar odległości. Kliknij kolejne punkty A, B, C…, a pasek stanu pokaże łączną długość linii. `Del` usuwa ostatni punkt, `Esc` czyści pomiar. Pomiar nie trafia do pliku GPX.
+
+### Pamięć podręczna kafli
+
+Obejrzane kafle zostają w katalogu `Cache` obok programu, więc mapa działa też bez sieci.
+
+- Narzędzia > Pamięć podręczna kafli pokazuje, ile miejsca zajmują kafle. Tu ustawisz limit w MB (od 10 do 2048, domyślnie 200) i wyłączysz zapis kafli na dysk.
+- Po przekroczeniu limitu program usuwa kafle pobrane najdawniej, aż zajmą 90% limitu.
+- Narzędzia > Wyczyść pamięć podręczną usuwa wszystkie zapisane kafle po potwierdzeniu.
+- Przy starcie program w tle liczy kafle w katalogu. Do końca liczenia okno ustawień dopisuje „(jeszcze liczę)”.
+
 ### Edycja
 
 Tryb wybierasz klawiszem funkcyjnym albo z menu Tryb. Bieżący tryb jest widoczny na pasku stanu.
@@ -35,6 +54,7 @@ Tryb wybierasz klawiszem funkcyjnym albo z menu Tryb. Bieżący tryb jest widocz
 | F4 | nowy ślad | zaczyna nowy ślad i przechodzi do F3 |
 | F5 | nowa trasa | zaczyna nową trasę i przechodzi do F3 |
 | F6 | punkt | dodaje punkt nawigacyjny i pyta o nazwę |
+| F7 | pomiar odległości | dodaje punkt pomiaru |
 
 - `Del` albo `Backspace` usuwa zaznaczony punkt.
 - `Esc` kończy rysowanie, a drugie `Esc` zdejmuje zaznaczenie.

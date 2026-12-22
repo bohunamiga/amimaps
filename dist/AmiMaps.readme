@@ -2,7 +2,7 @@ Short:        OpenStreetMap viewer and GPX editor
 Author:       Grzegorz "Kashoob" Kaszuba
 Uploader:     @UPLOADER@
 Type:         comm/net
-Version:      0.2
+Version:      0.3
 Architecture: m68k-amigaos >= 3.2.0
 Requires:     bsdsocket.library (TCP/IP stack), AmiSSL 5
 Distribution: Aminet
@@ -15,6 +15,11 @@ Version 0.2 opens, draws, edits and saves GPX files: tracks, routes and
 waypoints. It fills in heights from SRTM elevation files, shows an
 elevation profile and track statistics, simplifies tracks and smooths
 heights. Menus and messages are in English and Polish.
+
+Version 0.3 finds places as you type: towns, streets and points of
+interest appear in a list under the search field. It also measures
+distances on the map, and the tile cache now has a size limit: the
+oldest tiles go first, and you can switch the cache off or clear it.
 
 Requirements
 ------------
@@ -49,6 +54,12 @@ Double-click the icon, or from the Shell:
 - OFFLINE: no network, only tiles from the cache
 - BENCH: measures panning speed and tile loading, prints it and quits
 - LANGUAGE=polski: Polish menus without changing the Locale prefs
+- View > Find place (Amiga-F): type three letters or more and pick a
+  place from the list; the map goes there and puts a pin on it.
+  Suggestions come from Photon (photon.komoot.io, OpenStreetMap data),
+  so searching needs the network. Esc closes the window.
+- F7 measures distance: click points A, B, C..., the status bar shows
+  the total. Del removes the last point, Esc clears the measurement.
 
 Editing modes (F-keys or the Mode menu):
   F1 pan the map         F4 draw a new track
@@ -64,8 +75,13 @@ fill heights from SRTM, elevation profile (click to find the point on
 the map), statistics (length, ascent, descent, time, speed), simplify
 (Douglas-Peucker, 10 m) and smooth heights (5 points).
 
-The last view is saved in ENVARC:AmiMaps.view, the drawers in
-ENVARC:AmiMaps.prefs.
+Tools > Tile cache shows how much the cache uses and sets its limit
+(10-2048 MB, 200 by default). Past the limit AmiMaps deletes the oldest
+tiles until the cache is at 90% of it. Tools > Clear tile cache deletes
+every saved tile.
+
+The last view is saved in ENVARC:AmiMaps.view, the drawers and cache
+settings in ENVARC:AmiMaps.prefs.
 
 Speed
 -----
@@ -77,7 +93,9 @@ with Kalms' 68040 chunky-to-planar routine.
 
 Map data
 --------
-Map data (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright
+Map data (c) OpenStreetMap contributors,
+https://www.openstreetmap.org/copyright
+Place search by Photon from komoot, https://photon.komoot.io
 Tiles come from tile.openstreetmap.org. Please respect the OSM tile usage
 policy: AmiMaps downloads only what you look at plus one ring around the
 window, keeps everything on disk and revalidates old tiles instead of
@@ -91,6 +109,8 @@ zlib by Jean-loup Gailly and Mark Adler.
 
 History
 -------
+0.3 (22.12.2026) place search with suggestions, distance measurement,
+                 tile cache limit with removal of the oldest tiles
 0.2 (22.12.2026) GPX: open, show, edit, save; SRTM heights, elevation
                  profile, statistics, simplify, smooth; Polish catalog
 0.1.1 (22.12.2026) fix: 0.1 never downloaded tiles, it showed only
