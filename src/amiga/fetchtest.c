@@ -6,7 +6,9 @@
 #include "amiga/fetcher.h"
 #include "core/platform.h"
 
+#if defined(__mc68000__) || defined(__m68k__)
 unsigned long __stack = 131072;   /* swapped in by libnix (see Makefile): a TLS handshake overflows the 4 KB CLI default */
+#endif
 
 int main(int argc, char **argv)
 {

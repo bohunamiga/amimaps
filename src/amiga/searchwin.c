@@ -11,6 +11,7 @@
 #include <devices/inputevent.h>
 #include <clib/alib_protos.h>
 #include "amiga/searchwin.h"
+#include "amiga/compat.h"
 #include "amiga/strings.h"
 #include "core/text.h"
 
@@ -67,7 +68,7 @@ static void set_list(int n, const char *message)
         AddTail(&items, &nodes[i]);
     }
     nplaces = n;
-    GT_SetGadgetAttrs(list_g, sw, NULL, GTLV_Labels, (ULONG)&items, GTLV_Top, 0, GTLV_Selected, ~0UL, TAG_DONE);
+    GT_SetGadgetAttrs(list_g, sw, NULL, GTLV_Labels, AM_TAG(&items), GTLV_Top, 0, GTLV_Selected, ~0UL, TAG_DONE);
 }
 
 int am_searchwin_open(struct Window *parent)
@@ -89,16 +90,16 @@ int am_searchwin_open(struct Window *parent)
     ng.ng_Flags = PLACETEXT_LEFT;
     edit_hook.h_Entry = (HOOKFUNC)HookEntry;
     edit_hook.h_SubEntry = (HOOKFUNC)edit_fn;
-    g = text_g = CreateGadget(STRING_KIND, g, &ng, GTST_MaxChars, QMAX, GTST_String, (ULONG)typed,
-                              GTST_EditHook, (ULONG)&edit_hook, TAG_DONE);
+    g = text_g = CreateGadget(STRING_KIND, g, &ng, GTST_MaxChars, QMAX, GTST_String, AM_TAG(typed),
+                              GTST_EditHook, AM_TAG(&edit_hook), TAG_DONE);
     ng.ng_LeftEdge = 12; ng.ng_TopEdge += fh + 12; ng.ng_Width = width - 24; ng.ng_Height = rows * (fh + 2) + 4;
     ng.ng_GadgetText = NULL; ng.ng_GadgetID = G_LIST; ng.ng_Flags = 0;
     items.lh_Head = (struct Node *)&items.lh_Tail; items.lh_Tail = NULL; items.lh_TailPred = (struct Node *)&items.lh_Head;
-    g = list_g = CreateGadget(LISTVIEW_KIND, g, &ng, GTLV_Labels, (ULONG)&items, GTLV_ShowSelected, 0, TAG_DONE);
-    if (g) sw = OpenWindowTags(NULL, WA_PubScreen, (ULONG)scr, WA_Title, (ULONG)T(MSG_SEARCH_TITLE),
+    g = list_g = CreateGadget(LISTVIEW_KIND, g, &ng, GTLV_Labels, AM_TAG(&items), GTLV_ShowSelected, 0, TAG_DONE);
+    if (g) sw = OpenWindowTags(NULL, WA_PubScreen, AM_TAG(scr), WA_Title, AM_TAG(T(MSG_SEARCH_TITLE)),
                                WA_Left, parent->LeftEdge + 40, WA_Top, parent->TopEdge + 30,
                                WA_InnerWidth, width, WA_InnerHeight, ng.ng_TopEdge + ng.ng_Height + 8 - scr->WBorTop - fh - 1,
-                               WA_Gadgets, (ULONG)glist, WA_DragBar, TRUE, WA_DepthGadget, TRUE, WA_CloseGadget, TRUE,
+                               WA_Gadgets, AM_TAG(glist), WA_DragBar, TRUE, WA_DepthGadget, TRUE, WA_CloseGadget, TRUE,
                                WA_Activate, TRUE, WA_AutoAdjust, TRUE,
                                WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_REFRESHWINDOW | IDCMP_GADGETUP | IDCMP_INTUITICKS |
                                          IDCMP_VANILLAKEY | IDCMP_RAWKEY | LISTVIEWIDCMP | STRINGIDCMP,
@@ -137,7 +138,7 @@ void am_searchwin_results(const char *q_utf8, const am_place *p, int n)
 static const char *current(void)
 {
     STRPTR s = NULL;
-    GT_GetGadgetAttrs(text_g, sw, NULL, GTST_String, (ULONG)&s, TAG_DONE);
+    GT_GetGadgetAttrs(text_g, sw, NULL, GTST_String, AM_TAG(&s), TAG_DONE);
     return s ? (const char *)s : "";
 }
 

@@ -10,6 +10,7 @@
 #include <proto/asl.h>
 #include <proto/graphics.h>
 #include "amiga/ui.h"
+#include "amiga/compat.h"
 #include "amiga/strings.h"
 
 struct Library *AslBase;
@@ -31,11 +32,11 @@ int am_ui_file(struct Window *w, const char *title, int save, int drawers_only, 
         *p = 0;
     }
     fr = AllocAslRequestTags(ASL_FileRequest,
-                             ASLFR_Window, (ULONG)w, ASLFR_SleepWindow, TRUE,
-                             ASLFR_TitleText, (ULONG)title,
-                             ASLFR_InitialDrawer, (ULONG)drawer, ASLFR_InitialFile, (ULONG)file,
+                             ASLFR_Window, AM_TAG(w), ASLFR_SleepWindow, TRUE,
+                             ASLFR_TitleText, AM_TAG(title),
+                             ASLFR_InitialDrawer, AM_TAG(drawer), ASLFR_InitialFile, AM_TAG(file),
                              ASLFR_DoSaveMode, save, ASLFR_DrawersOnly, drawers_only,
-                             ASLFR_DoPatterns, !drawers_only, ASLFR_InitialPattern, (ULONG)"#?.gpx",
+                             ASLFR_DoPatterns, !drawers_only, ASLFR_InitialPattern, AM_TAG("#?.gpx"),
                              ASLFR_RejectIcons, TRUE, TAG_DONE);
     if (!fr) return 0;
     if (AslRequest(fr, NULL)) {
@@ -57,7 +58,7 @@ int am_ui_ask(struct Window *w, const char *title, const char *text, const char 
     es.es_Title = (STRPTR)title;
     es.es_TextFormat = (STRPTR)"%s";
     es.es_GadgetFormat = (STRPTR)buttons;
-    return EasyRequest(w, &es, NULL, (ULONG)text);
+    return EasyRequest(w, &es, NULL, AM_TAG(text));
 }
 
 void am_ui_busy(struct Window *w, int busy)
@@ -89,11 +90,11 @@ int am_ui_form(struct Window *w, const char *title, const char *label1, char *te
     y = bt + 6;
     ng.ng_LeftEdge = 12 + lw + 8; ng.ng_TopEdge = y; ng.ng_Width = 260; ng.ng_Height = fh + 6;
     ng.ng_GadgetText = (STRPTR)label1; ng.ng_GadgetID = G_TEXT1; ng.ng_Flags = PLACETEXT_LEFT;
-    g = s1 = CreateGadget(STRING_KIND, g, &ng, GTST_String, (ULONG)text1, GTST_MaxChars, max - 1, TAG_DONE);
+    g = s1 = CreateGadget(STRING_KIND, g, &ng, GTST_String, AM_TAG(text1), GTST_MaxChars, max - 1, TAG_DONE);
     if (label2) {
         y += row;
         ng.ng_TopEdge = y; ng.ng_GadgetText = (STRPTR)label2; ng.ng_GadgetID = G_TEXT2;
-        g = s2 = CreateGadget(STRING_KIND, g, &ng, GTST_String, (ULONG)text2, GTST_MaxChars, max - 1, TAG_DONE);
+        g = s2 = CreateGadget(STRING_KIND, g, &ng, GTST_String, AM_TAG(text2), GTST_MaxChars, max - 1, TAG_DONE);
     }
     if (check) {
         y += row;
@@ -107,9 +108,9 @@ int am_ui_form(struct Window *w, const char *title, const char *label1, char *te
     g = CreateGadget(BUTTON_KIND, g, &ng, TAG_DONE);
     ng.ng_LeftEdge = width - 12 - 90; ng.ng_GadgetText = (STRPTR)T(MSG_CANCEL); ng.ng_GadgetID = G_CANCEL;
     g = CreateGadget(BUTTON_KIND, g, &ng, TAG_DONE);
-    if (g) dw = OpenWindowTags(NULL, WA_PubScreen, (ULONG)scr, WA_Title, (ULONG)title,
+    if (g) dw = OpenWindowTags(NULL, WA_PubScreen, AM_TAG(scr), WA_Title, AM_TAG(title),
                                WA_Left, w->LeftEdge + (w->Width - width) / 2, WA_Top, w->TopEdge + 40,
-                               WA_Width, width, WA_Height, height + 6, WA_Gadgets, (ULONG)glist,
+                               WA_Width, width, WA_Height, height + 6, WA_Gadgets, AM_TAG(glist),
                                WA_DragBar, TRUE, WA_DepthGadget, TRUE, WA_CloseGadget, TRUE, WA_Activate, TRUE,
                                WA_RMBTrap, TRUE,
                                WA_IDCMP, IDCMP_GADGETUP | IDCMP_CLOSEWINDOW | IDCMP_VANILLAKEY | IDCMP_REFRESHWINDOW | BUTTONIDCMP,
@@ -142,10 +143,10 @@ int am_ui_form(struct Window *w, const char *title, const char *label1, char *te
         }
         if (result == 1) {
             STRPTR p;
-            GT_GetGadgetAttrs(s1, dw, NULL, GTST_String, (ULONG)&p, TAG_DONE);
+            GT_GetGadgetAttrs(s1, dw, NULL, GTST_String, AM_TAG(&p), TAG_DONE);
             strncpy(text1, (char *)p, max - 1); text1[max - 1] = 0;
             if (s2) {
-                GT_GetGadgetAttrs(s2, dw, NULL, GTST_String, (ULONG)&p, TAG_DONE);
+                GT_GetGadgetAttrs(s2, dw, NULL, GTST_String, AM_TAG(&p), TAG_DONE);
                 strncpy(text2, (char *)p, max - 1); text2[max - 1] = 0;
             }
             if (cb) *checked = (cb->Flags & GFLG_SELECTED) != 0;

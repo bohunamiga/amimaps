@@ -6,6 +6,7 @@
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include "amiga/fetcher.h"
+#include "amiga/compat.h"
 #include "core/png.h"
 #include "core/palette.h"
 #include "core/queue.h"
@@ -203,8 +204,8 @@ int am_fetch_start(struct MsgPort *reply_port, const char *cache_root, int use_n
     done_sig = AllocSignal(-1);
     quit = 0;
     if (!queue || done_sig < 0) return -1;
-    worker = (struct Task *)CreateNewProcTags(NP_Entry, (ULONG)worker_main, NP_Name, (ULONG)"AmiMaps fetcher",
-                                               NP_StackSize, 131072, NP_Priority, -1, TAG_DONE);
+    worker = (struct Task *)CreateNewProcTags(NP_Entry, AM_TAG(worker_main), NP_Name, AM_TAG("AmiMaps fetcher"),
+                                               NP_StackSize, AM_64BIT ? 262144 : 131072, NP_Priority, -1, TAG_DONE);
     if (!worker) return -1;
     Wait(1L << done_sig);
     if (start_failed) { worker = NULL; return -1; }   /* the worker has already exited */

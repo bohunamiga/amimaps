@@ -80,6 +80,7 @@ Program potrzebuje stosu TCP/IP (`bsdsocket.library`) i AmiSSL 5.
 
 - `make test` — testy logiki na Linuksie (gcc, zlib).
 - `make amiga` — kompilacja na Amigę w kontenerze Docker z `m68k-amigaos-gcc` (`scripts/cross.sh`).
+- `make aros-aarch64` — kompilacja na AROS aarch64 (`scripts/cross-aros-aarch64.sh`); wymaga kontenera `aros-builder:tools`, toolchainu w `~/aros-toolchains` oraz SDK AROS aarch64 (z `libz` i mbedTLS). Ścieżki można nadpisać zmiennymi `AROS_TOOLCHAINS`, `AROS_SDK`, `AROS_IMAGE`. Sieć używa `bsdsocket.library` i mbedTLS z certyfikatami `SYS:Certificates/ca-bundle.crt`.
 - `make install` — kopiuje program do `Work:AmiMaps` emulatora z `~/Pulpit/amiga1200`.
 
 Mapa: © OpenStreetMap contributors (https://www.openstreetmap.org/copyright).

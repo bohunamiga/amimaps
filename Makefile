@@ -13,7 +13,9 @@ AMIGA_CFLAGS := -std=gnu99 -m68040 -mhard-float -O2 -noixemul -Wall -Wextra -Isr
 AMIGA_LIBS   := -Wl,-u,___stkinit -lz -lm -lamisslstubs
 AMIGA_SRC    := $(CORE_SRC) $(filter-out src/amiga/fetchtest.c,$(wildcard src/amiga/*.c))
 
-.PHONY: test amiga install clean
+AROS_SCRIPT := scripts/cross-aros-aarch64.sh
+
+.PHONY: test amiga aros-aarch64 install clean
 test: build/tests
 	./build/tests
 
@@ -23,6 +25,9 @@ build/tests: $(CORE_SRC) $(HOST_SRC) $(TEST_SRC) $(wildcard src/*/*.h tests/*.h 
 
 amiga:
 	scripts/cross.sh make build/AmiMaps build/FetchTest build/Inject
+
+aros-aarch64:
+	$(AROS_SCRIPT)
 
 build/c2p_040.o: src/amiga/c2p_040.s
 	@mkdir -p build

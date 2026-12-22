@@ -3,6 +3,7 @@
 #include <proto/locale.h>
 #include <string.h>
 #include "amiga/strings.h"
+#include "amiga/compat.h"
 #include "core/text.h"
 
 struct LocaleBase *LocaleBase;
@@ -35,8 +36,8 @@ void am_locale_open(const char *language)
         struct Locale *loc = OpenLocale(NULL);
         if (loc) { pick_codeset((const char *)loc->loc_PrefLanguages[0]); CloseLocale(loc); }
     }
-    cat = OpenCatalog(NULL, (CONST_STRPTR)"AmiMaps.catalog", OC_BuiltInLanguage, (ULONG)"english",
-                      language ? OC_Language : TAG_IGNORE, (ULONG)language, TAG_DONE);
+    cat = OpenCatalog(NULL, (CONST_STRPTR)"AmiMaps.catalog", OC_BuiltInLanguage, AM_TAG("english"),
+                      language ? OC_Language : TAG_IGNORE, AM_TAG(language), TAG_DONE);
 }
 
 void am_locale_close(void)

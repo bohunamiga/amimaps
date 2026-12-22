@@ -9,6 +9,7 @@
 #include <proto/intuition.h>
 #include <proto/graphics.h>
 #include "amiga/profile.h"
+#include "amiga/compat.h"
 #include "core/track.h"
 #include "amiga/strings.h"
 
@@ -105,7 +106,7 @@ void am_profile_update(const am_line *l, int sel_pt)
 int am_profile_open(struct Screen *scr, const am_line *l, int sel_pt)
 {
     if (!pw) {
-        pw = OpenWindowTags(NULL, WA_PubScreen, (ULONG)scr, WA_Title, (ULONG)T(MSG_PROFILE),
+        pw = OpenWindowTags(NULL, WA_PubScreen, AM_TAG(scr), WA_Title, AM_TAG(T(MSG_PROFILE)),
                             WA_Left, 0, WA_Top, scr->Height - 180, WA_Width, scr->Width > 640 ? 640 : scr->Width,
                             WA_Height, 170, WA_MinWidth, 200, WA_MinHeight, 90, WA_MaxWidth, -1, WA_MaxHeight, -1,
                             WA_DragBar, TRUE, WA_DepthGadget, TRUE, WA_CloseGadget, TRUE, WA_SizeGadget, TRUE,

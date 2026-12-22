@@ -13,8 +13,13 @@
 #include <proto/layers.h>
 #include "amiga/render.h"
 #include "core/overlay.h"
+#if defined(__mc68000__) || defined(__m68k__)
 #include "amiga/c2p_040.h"
 #include "amiga/c2p_bm_040.h"
+#define AM_HAVE_C2P 1
+#else
+#define AM_HAVE_C2P 0
+#endif
 #include "core/platform.h"
 
 uint32_t am_render_t_scroll, am_render_t_fill, am_render_t_put, am_render_t_refresh;
@@ -56,10 +61,16 @@ int am_render_init(struct Window *w, struct Screen *s)
     struct ColorMap *cm = s->ViewPort.ColorMap;
     uint8_t pen_rgb[64][3], pen_no[64];
     int i, n = 0;
+#if AM_HAVE_C2P
     struct BitMap *sbm = s->RastPort.BitMap;
+#endif
     win = w;
     scr = s;
+#if AM_HAVE_C2P
     use_c2p = GetBitMapAttr(sbm, BMA_DEPTH) == 8 && (GetBitMapAttr(sbm, BMA_FLAGS) & BMF_STANDARD);
+#else
+    use_c2p = 0;
+#endif
     maxw = ((s->Width + 31) & ~31) + 32;
     chunky = AllocVec(maxw * BAND, MEMF_ANY);
     chip = use_c2p ? AllocVec(maxw / 8 * BAND * 8, MEMF_CHIP) : NULL;
@@ -190,6 +201,7 @@ static void fill_band(const am_view *v, am_store *st, int x, int y, int rows, in
 
 static void put_band(int x, int y, int w, int rows, int bw)
 {
+#if AM_HAVE_C2P
     if (use_c2p) {
         struct BitMap bm;
         ULONG plane = (ULONG)(bw / 8) * rows;
@@ -201,7 +213,9 @@ static void put_band(int x, int y, int w, int rows, int bw)
         InitBitMap(&bm, 8, bw, rows);
         for (i = 0; i < 8; i++) bm.Planes[i] = chip + i * plane;
         BltBitMapRastPort(&bm, 0, 0, win->RPort, ax + x, ay + y, w, rows, 0xC0);
-    } else {
+    } else
+#endif
+    {
         WriteChunkyPixels(win->RPort, ax + x, ay + y, ax + x + w - 1, ay + y + rows - 1, chunky, bw);
     }
 }
@@ -226,6 +240,10 @@ static void rect_layered(const am_view *v, am_store *st, int x, int y, int w, in
    ClipRect list, so this returns 0 there. The caller unlocks with UnlockLayer(). */
 static int direct_lock(void)
 {
+#if !AM_HAVE_C2P
+    LockLayer(0, win->WLayer);
+    return 0;
+#else
     struct Layer *l = win->WLayer;
     struct ClipRect *cr;
     long sx0 = win->LeftEdge + ax, sy0 = win->TopEdge + ay, sx1 = sx0 + aw - 1, sy1 = sy0 + ah - 1, area = 0;
@@ -239,12 +257,16 @@ static int direct_lock(void)
         area += (x1 - x0 + 1) * (y1 - y0 + 1);
     }
     return area == (long)aw * ah;
+#endif
 }
 
 /* Direct path: c2p from fast RAM straight into the screen bitmap, no blitter. The c2p needs an
    8-pixel aligned screen x and a width in multiples of 32; columns outside that go the layered way. */
 static void rect_direct(const am_view *v, am_store *st, int x, int y, int w, int h)
 {
+#if !AM_HAVE_C2P
+    (void)v; (void)st; (void)x; (void)y; (void)w; (void)h;
+#else
     int s = AM_ZMAX - v->zoom, sx0 = win->LeftEdge + ax, sy0 = win->TopEdge + ay, yy;
     int xa = ((sx0 + 7) & ~7) - sx0, wd = (aw - xa) & ~31, d0 = x, d1 = x + w;
     int32_t oy = (v->cy >> s) - v->h / 2;
@@ -266,6 +288,7 @@ static void rect_direct(const am_view *v, am_store *st, int x, int y, int w, int
     }
     if (x < d0) rect_layered(v, st, x, y, (d0 < x + w ? d0 : x + w) - x, h);
     if (d1 < x + w) { int e = d1 > x ? d1 : x; rect_layered(v, st, e, y, x + w - e, h); }
+#endif
 }
 
 void am_render_rect(const am_view *v, am_store *st, int x, int y, int w, int h)
@@ -353,15 +376,15 @@ void am_render_attribution(void)
     SetAPen(rp, dri ? dri->dri_Pens[BACKGROUNDPEN] : 0);
     RectFill(rp, ax, y, ax + aw - 1, y + sbh - 1);
     SetAPen(rp, dri ? dri->dri_Pens[TEXTPEN] : 1);
-    tw = TextLength(rp, osm, sizeof osm - 1);
+    tw = TextLength(rp, (CONST_STRPTR)osm, sizeof osm - 1);
     if (tw + 8 < aw) {
         Move(rp, ax + aw - tw - 4, base);
-        Text(rp, osm, sizeof osm - 1);
+        Text(rp, (CONST_STRPTR)osm, sizeof osm - 1);
     }
     len = strlen(status);
-    while (len > 0 && TextLength(rp, status, len) > aw - tw - 16) len--;
+    while (len > 0 && TextLength(rp, (CONST_STRPTR)status, len) > aw - tw - 16) len--;
     Move(rp, ax + 4, base);
-    Text(rp, status, len);
+    Text(rp, (CONST_STRPTR)status, len);
     if (dri) FreeScreenDrawInfo(scr, dri);
 }
 

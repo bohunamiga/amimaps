@@ -32,9 +32,12 @@
 #include "amiga/strings.h"
 #include "amiga/searchwin.h"
 #include "core/search.h"
+#include "amiga/compat.h"
 #include "core/cache.h"
 
+#if defined(__mc68000__) || defined(__m68k__)
 unsigned long __stack = 65536;   /* swapped in by libnix (see Makefile) */
+#endif
 static const char version[] __attribute__((used)) = "$VER: AmiMaps " AM_VERSION " (22.12.2026)";
 
 #define VIEW_FILE "ENVARC:AmiMaps.view"
@@ -807,7 +810,7 @@ static int menu_command(int id)
 int main(int argc, char **argv)
 {
     static const char tmpl[] = "FILE,LAT/K,LON/K,ZOOM/K/N,OFFLINE/S,BENCH/S,LANGUAGE/K";
-    LONG args[7] = { 0, 0, 0, 0, 0, 0, 0 };
+    am_arg_t args[7] = { 0, 0, 0, 0, 0, 0, 0 };
     struct RDArgs *ra;
     struct Screen *scr = NULL;
     APTR vi = NULL;
@@ -827,21 +830,21 @@ int main(int argc, char **argv)
         struct WBStartup *wbs = (struct WBStartup *)argv;
         ra = NULL;
         if (wbs->sm_NumArgs > 1 && NameFromLock(wbs->sm_ArgList[1].wa_Lock, (STRPTR)wb_file, sizeof wb_file - 32))
-            AddPart((STRPTR)wb_file, wbs->sm_ArgList[1].wa_Name, sizeof wb_file);
+            AddPart((STRPTR)wb_file, (CONST_STRPTR)wbs->sm_ArgList[1].wa_Name, sizeof wb_file);
     } else {
         ra = ReadArgs((CONST_STRPTR)tmpl, args, NULL);
         if (!ra) { PrintFault(IoErr(), (CONST_STRPTR)"AmiMaps"); am_doc_free(&doc); return 10; }
     }
-    am_locale_open(args[6] ? (char *)args[6] : NULL);
+    am_locale_open(args[6] ? (const char *)args[6] : NULL);
     {
         struct NewMenu *m;
         for (m = menu_def; m->nm_Type != NM_END; m++)
-            if (m->nm_Label != NM_BARLABEL) m->nm_Label = (STRPTR)T((int)(ULONG)m->nm_Label - 1);
+            if (m->nm_Label != NM_BARLABEL) m->nm_Label = (STRPTR)T((int)(IPTR)m->nm_Label - 1);
     }
     view_load(&lat, &lon, &zoom);
-    if (args[1]) lat = atof((char *)args[1]);
-    if (args[2]) lon = atof((char *)args[2]);
-    if (args[3]) zoom = *(LONG *)args[3];
+    if (args[1]) lat = atof((const char *)args[1]);
+    if (args[2]) lon = atof((const char *)args[2]);
+    if (args[3]) zoom = (LONG)args[3];
     if (zoom < 0) zoom = 0;
     if (zoom > AM_ZMAX) zoom = AM_ZMAX;
     am_geo_to_world(lat, lon, &c);
@@ -861,7 +864,7 @@ int main(int argc, char **argv)
     scr = LockPubScreen(NULL);
     if (!scr) goto out;
     win = OpenWindowTags(NULL,
-        WA_Title, (ULONG)"AmiMaps " AM_VERSION, WA_PubScreen, (ULONG)scr,
+        WA_Title, AM_TAG("AmiMaps " AM_VERSION), WA_PubScreen, AM_TAG(scr),
         WA_Left, 0, WA_Top, scr->BarHeight + 1,
         WA_Width, scr->Width > 660 ? 660 : scr->Width,
         WA_Height, scr->Height - scr->BarHeight - 1 > 440 ? 440 : scr->Height - scr->BarHeight - 1,
@@ -995,7 +998,7 @@ int main(int argc, char **argv)
                 while (sel != MENUNULL) {
                     struct MenuItem *item = ItemAddress(menus, sel);
                     if (!item) break;
-                    if (menu_command((int)(ULONG)GTMENUITEM_USERDATA(item))) quit = 1;
+                    if (menu_command((int)(am_tag_t)GTMENUITEM_USERDATA(item))) quit = 1;
                     if (quit) break;
                     sel = item->NextSelect;
                 }
