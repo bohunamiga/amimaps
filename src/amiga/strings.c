@@ -1,10 +1,24 @@
 #include <libraries/locale.h>
 #include <proto/exec.h>
 #include <proto/locale.h>
+#include <string.h>
 #include "amiga/strings.h"
+#include "core/text.h"
 
 struct LocaleBase *LocaleBase;
 static struct Catalog *cat;
+static int codeset = AM_CS_LATIN1;
+
+/* Languages whose Amiga fonts and keymaps use ISO-8859-2. */
+static const char *const latin2_langs[] = { "polski", "czech", "magyar", "slovak", "slovensko", "hrvatski", 0 };
+
+static void pick_codeset(const char *lang)
+{
+    int i;
+    for (i = 0; lang && latin2_langs[i]; i++) if (!strcmp(lang, latin2_langs[i])) codeset = AM_CS_LATIN2;
+}
+
+int am_codeset(void) { return codeset; }
 
 static const char *const en[MSG_COUNT] = {
 #define X(id, s) s,
@@ -16,6 +30,11 @@ void am_locale_open(const char *language)
 {
     LocaleBase = (struct LocaleBase *)OpenLibrary((CONST_STRPTR)"locale.library", 38);
     if (!LocaleBase) return;
+    if (language) pick_codeset(language);
+    else {
+        struct Locale *loc = OpenLocale(NULL);
+        if (loc) { pick_codeset((const char *)loc->loc_PrefLanguages[0]); CloseLocale(loc); }
+    }
     cat = OpenCatalog(NULL, (CONST_STRPTR)"AmiMaps.catalog", OC_BuiltInLanguage, (ULONG)"english",
                       language ? OC_Language : TAG_IGNORE, (ULONG)language, TAG_DONE);
 }

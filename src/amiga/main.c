@@ -26,6 +26,7 @@
 #include "core/doc.h"
 #include "core/overlay.h"
 #include "core/tools.h"
+#include "core/text.h"
 #include "amiga/profile.h"
 #include "amiga/strings.h"
 
@@ -415,15 +416,17 @@ static int sel_is_line(void)
 
 static void edit_waypoint(void)
 {
-    char name[128], desc[128];
+    /* GPX text is UTF-8, the screen shows the 8-bit set of the user's language */
+    char name[256], desc[256], uname[3 * 256], udesc[3 * 256];
     const am_pt *p;
     if (doc.sel_line < 0 || doc.sel_pt < 0) { message(T(MSG_SEL_POINT)); return; }
     p = &doc.g.lines[doc.sel_line].pts[doc.sel_pt];
-    strncpy(name, am_gpx_s(&doc.g, p->name), sizeof name - 1); name[sizeof name - 1] = 0;
-    strncpy(desc, am_gpx_s(&doc.g, p->desc), sizeof desc - 1); desc[sizeof desc - 1] = 0;
-    if (am_ui_form(win, T(MSG_POINT_NAME), T(MSG_NAME), name, T(MSG_DESC), desc, sizeof name, NULL, NULL) &&
-        am_edit_set_text(doc.e, &doc.g, doc.sel_line, doc.sel_pt, name, desc) == 0)
-        doc_changed();
+    am_text_from_utf8(am_gpx_s(&doc.g, p->name), name, sizeof name, am_codeset());
+    am_text_from_utf8(am_gpx_s(&doc.g, p->desc), desc, sizeof desc, am_codeset());
+    if (!am_ui_form(win, T(MSG_POINT_NAME), T(MSG_NAME), name, T(MSG_DESC), desc, sizeof name, NULL, NULL)) return;
+    am_text_to_utf8(name, uname, sizeof uname, am_codeset());
+    am_text_to_utf8(desc, udesc, sizeof udesc, am_codeset());
+    if (am_edit_set_text(doc.e, &doc.g, doc.sel_line, doc.sel_pt, uname, udesc) == 0) doc_changed();
 }
 
 static void delete_selected(void)
@@ -436,7 +439,21 @@ static void delete_selected(void)
 }
 
 /* Point drag in select mode: the point follows the mouse; one undo step on release. */
-static struct { int on, moved; am_pt orig; } move;
+static struct { int on, moved, line, pt; am_pt orig; } move;
+
+static int move_valid(void)
+{
+    return move.line >= 0 && move.line < doc.g.n && move.pt >= 0 && move.pt < doc.g.lines[move.line].n;
+}
+
+/* Any key or menu command during a drag ends it first: the point goes back where it was. */
+static void move_cancel(void)
+{
+    if (!move.on) return;
+    if (move.moved && move_valid()) doc.g.lines[move.line].pts[move.pt] = move.orig;
+    move.on = move.moved = 0;
+    doc_changed();
+}
 
 static void click_edit(int x, int y, int dbl, int *pan_drag)
 {
@@ -450,6 +467,8 @@ static void click_edit(int x, int y, int dbl, int *pan_drag)
             if (dbl && doc.g.lines[l].kind == AM_LINE_WPT) { doc_changed(); edit_waypoint(); return; }
             move.on = 1;
             move.moved = 0;
+            move.line = l;
+            move.pt = k;
             move.orig = doc.g.lines[l].pts[k];
         } else {
             doc.sel_line = doc.sel_pt = -1;
@@ -474,7 +493,8 @@ static void click_edit(int x, int y, int dbl, int *pan_drag)
         doc_changed();
         break;
     case MODE_WPT:
-        l = am_gpx_wpt_line(&doc.g, 1);
+        l = am_gpx_wpt_line(&doc.g, 0);
+        if (l < 0) l = am_edit_new_line(doc.e, &doc.g, AM_LINE_WPT);   /* undoable, keeps redo indices right */
         if (l < 0) break;
         screen_point(x, y, &p);
         if (am_edit_replace(doc.e, &doc.g, l, doc.g.lines[l].n, 0, &p, 1) == 0) {
@@ -490,18 +510,18 @@ static void click_edit(int x, int y, int dbl, int *pan_drag)
 static void move_to(int x, int y)
 {
     am_pt p;
-    am_pt *t = &doc.g.lines[doc.sel_line].pts[doc.sel_pt];
+    if (!move.on || !move_valid()) { move.on = 0; return; }
     screen_point(x, y, &p);
-    am_gpx_pt_set(t, p.lat, p.lon);
+    am_gpx_pt_set(&doc.g.lines[move.line].pts[move.pt], p.lat, p.lon);
     move.moved = 1;
 }
 
 static void move_end(void)
 {
-    if (move.on && move.moved) {
-        am_pt now = doc.g.lines[doc.sel_line].pts[doc.sel_pt];
-        doc.g.lines[doc.sel_line].pts[doc.sel_pt] = move.orig;
-        am_edit_replace(doc.e, &doc.g, doc.sel_line, doc.sel_pt, 1, &now, 1);
+    if (move.on && move.moved && move_valid()) {
+        am_pt now = doc.g.lines[move.line].pts[move.pt];
+        doc.g.lines[move.line].pts[move.pt] = move.orig;
+        am_edit_replace(doc.e, &doc.g, move.line, move.pt, 1, &now, 1);
     }
     if (move.on) doc_changed();
     move.on = 0;
@@ -584,7 +604,8 @@ static void tool_stats(void)
     }
     if (tool_line() >= 0) {
         const char *name = am_gpx_s(&doc.g, doc.g.lines[doc.sel_line].name);
-        snprintf(head, sizeof head, "%s", *name ? name : T(MSG_SEL_LINE_NAME));
+        if (*name) am_text_from_utf8(name, head, sizeof head, am_codeset());
+        else snprintf(head, sizeof head, "%s", T(MSG_SEL_LINE_NAME));
     } else snprintf(head, sizeof head, "%s", T(MSG_ALL_LINES));
     {
         char all[480];
@@ -831,6 +852,7 @@ int main(int argc, char **argv)
                 else if (move.on && am_render_inside(mx, my, &x, &y)) moved = 1, movex = x, movey = y;
                 break;
             case IDCMP_RAWKEY:
+                if (code < 0x60 || (code > 0x67 && code < 0x7A)) move_cancel();   /* key down; not Shift/Alt/Ctrl/Amiga, not the wheel */
                 if (code == 0x7A || code == 0x7B) {   /* NewMouse wheel up / down */
                     if (!am_render_inside(mx, my, &x, &y)) { x = view.w / 2; y = view.h / 2; }
                     zoom_at(code == 0x7A ? 1 : -1, x, y);
@@ -841,6 +863,7 @@ int main(int argc, char **argv)
                 else if (code >= 0x50 && code < 0x50 + NMODES) set_mode(code - 0x50);   /* F1..F6 */
                 break;
             case IDCMP_VANILLAKEY:
+                move_cancel();
                 if (code == '+' || code == '=') zoom_at(1, view.w / 2, view.h / 2);
                 else if (code == '-') zoom_at(-1, view.w / 2, view.h / 2);
                 else if (code == 27) {   /* Esc ends drawing, then deselects */
@@ -849,6 +872,7 @@ int main(int argc, char **argv)
                 } else if (code == 8 || code == 127) delete_selected();   /* Backspace, Del */
                 break;
             case IDCMP_MENUPICK: {
+                move_cancel();
                 UWORD sel = code;
                 while (sel != MENUNULL) {
                     struct MenuItem *item = ItemAddress(menus, sel);

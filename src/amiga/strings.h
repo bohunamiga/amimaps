@@ -100,4 +100,5 @@ enum {
 void am_locale_open(const char *language);   /* NULL = the user's Locale preferences */
 void am_locale_close(void);
 const char *T(int id);
+int am_codeset(void);   /* AM_CS_LATIN1 or AM_CS_LATIN2 (core/text.h), from the language */
 #endif

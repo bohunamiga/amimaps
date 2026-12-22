@@ -185,3 +185,20 @@ void test_gpx_time(void)
     am_gpx_format_time(1785564723LL, s);
     T_ASSERT(strcmp(s, "2026-08-01T06:12:03Z") == 0);
 }
+
+void test_gpx_long_desc(void)
+{
+    static char buf[4096], out[8192];
+    char err[80], d[1501];
+    am_gpx g;
+    int n;
+    memset(d, 'x', 1500);
+    d[1500] = 0;
+    snprintf(buf, sizeof buf, "<gpx version=\"1.1\"><wpt lat=\"1\" lon=\"2\"><desc>%s</desc></wpt></gpx>", d);
+    am_gpx_init(&g);
+    T_EQ_INT(am_gpx_read(&g, buf, (long)strlen(buf), err, sizeof err), 0);
+    n = (int)strlen(am_gpx_s(&g, g.lines[0].pts[0].desc));
+    T_EQ_INT(n, 1500);
+    (void)out;
+    am_gpx_free(&g);
+}

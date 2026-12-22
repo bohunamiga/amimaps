@@ -96,6 +96,29 @@ static int read_text(reader *r, const am_xml_tok *t, char *out, int max)
     return n;
 }
 
+/* Like read_text, into a buffer as large as the element needs (names and descriptions have no limit).
+   Returns NULL on a damaged file or without memory; the caller frees. */
+static char *read_text_alloc(reader *r, const am_xml_tok *t)
+{
+    am_xml save = r->x;
+    am_xml_tok u;
+    long need = 1;
+    int target = r->x.depth - 1;
+    char *buf;
+    if (t->kind != AM_XML_EMPTY)
+        for (;;) {   /* first pass: the text can only shrink when entities are decoded */
+            am_xml_kind k = am_xml_next(&r->x, &u);
+            if (k == AM_XML_END || k == AM_XML_ERROR) break;
+            if (k == AM_XML_CLOSE && r->x.depth == target) break;
+            if (k == AM_XML_TEXT || k == AM_XML_OTHER) need += (long)(u.stop - u.start);
+        }
+    r->x = save;
+    buf = malloc(need);
+    if (!buf) { fail(r, "not enough memory"); return NULL; }
+    if (read_text(r, t, buf, (int)need) < 0) { free(buf); return NULL; }
+    return buf;
+}
+
 static int parse_double(const char *s, double *v)
 {
     char *end;
@@ -135,12 +158,12 @@ static int parse_point(reader *r, const am_xml_tok *t, am_pt *p)
                 if (read_text(r, &u, v, sizeof v) < 0) break;
                 p->time = am_gpx_parse_time(v);
                 if (p->time != INT64_MIN) p->flags |= AM_PT_TIME; else known = 0, p->time = 0;
-            } else if (am_xml_local_is(&u, "name")) {
-                if (read_text(r, &u, v, sizeof v) < 0) break;
-                p->name = am_gpx_str(r->g, v, -1);
-            } else if (am_xml_local_is(&u, "desc")) {
-                if (read_text(r, &u, v, sizeof v) < 0) break;
-                p->desc = am_gpx_str(r->g, v, -1);
+            } else if (am_xml_local_is(&u, "name") || am_xml_local_is(&u, "desc")) {
+                int is_name = am_xml_local_is(&u, "name");
+                char *txt = read_text_alloc(r, &u);
+                if (!txt) break;
+                if (is_name) p->name = am_gpx_str(r->g, txt, -1); else p->desc = am_gpx_str(r->g, txt, -1);
+                free(txt);
             } else {
                 const char *end = skip(r, &u);
                 if (!end) break;

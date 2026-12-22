@@ -184,3 +184,51 @@ void test_edit_text_ele(void)
     am_edit_free(e);
     am_gpx_free(&g);
 }
+
+/* F4 new track, F6 creates the waypoint line after it, undo everything, redo:
+   the track must come back at its own index and redo must advance. */
+void test_edit_redo_newline_with_wpt(void)
+{
+    am_gpx g;
+    am_edit *e = am_edit_new();
+    am_pt p;
+    int t, w;
+    am_gpx_init(&g);
+    memset(&p, 0, sizeof p);
+    am_gpx_pt_set(&p, 52, 21);
+    t = am_edit_new_line(e, &g, AM_LINE_TRK);
+    T_EQ_INT(am_edit_replace(e, &g, t, 0, 0, &p, 1), 0);
+    w = am_edit_new_line(e, &g, AM_LINE_WPT);
+    T_ASSERT(w > t);
+    T_EQ_INT(am_edit_replace(e, &g, w, 0, 0, &p, 1), 0);
+    while (am_edit_undo(e, &g)) ;
+    T_EQ_INT(g.n, 0);
+    while (am_edit_redo(e, &g)) ;
+    T_EQ_INT(g.n, 2);
+    T_EQ_INT(g.lines[t].kind, AM_LINE_TRK);
+    T_EQ_INT(g.lines[w].kind, AM_LINE_WPT);
+    T_EQ_INT(g.lines[w].n, 1);
+    T_EQ_INT(am_edit_can_redo(e), 0);
+    am_edit_free(e);
+    am_gpx_free(&g);
+}
+
+/* A waypoint line made outside the history must not break redo of a track made before it. */
+void test_edit_redo_newline_index_shift(void)
+{
+    am_gpx g;
+    am_edit *e = am_edit_new();
+    int t;
+    am_gpx_init(&g);
+    am_gpx_line_new(&g, AM_LINE_TRK, 0);
+    t = am_edit_new_line(e, &g, AM_LINE_TRK);
+    am_gpx_wpt_line(&g, 1);              /* appended after the new track */
+    T_EQ_INT(am_edit_undo(e, &g), 1);    /* waypoint line slides to index 1 */
+    T_EQ_INT(am_edit_redo(e, &g), 1);
+    T_EQ_INT(g.n, 3);
+    T_EQ_INT(g.lines[t].kind, AM_LINE_TRK);
+    T_EQ_INT(am_edit_redo(e, &g), 0);
+    T_EQ_INT(g.n, 3);
+    am_edit_free(e);
+    am_gpx_free(&g);
+}

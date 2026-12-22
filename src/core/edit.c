@@ -77,7 +77,13 @@ static int apply(am_gpx *g, cmd *c, int undo)
     }
     case OP_NEWLINE:
         if (undo) { am_gpx_line_remove(g, c->line); return 0; }
-        return am_gpx_line_new(g, c->kind, c->group) == c->line ? 0 : -1;
+        {   /* inserted at its own index: lines made outside the history may follow it */
+            am_line nl;
+            memset(&nl, 0, sizeof nl);
+            nl.kind = c->kind;
+            nl.group = c->group;
+            return c->line <= g->n ? am_gpx_line_insert(g, c->line, &nl) : -1;
+        }
     case OP_SPLIT:
         if (!undo) {
             am_line nl = g->lines[c->line];
@@ -181,7 +187,7 @@ int am_edit_set_text(am_edit *e, am_gpx *g, int line, int i, const char *name, c
 int am_edit_new_line(am_edit *e, am_gpx *g, int kind)
 {
     cmd *c = calloc(1, sizeof *c);
-    if (!c || kind == AM_LINE_WPT) { free(c); return -1; }
+    if (!c) return -1;
     c->op = OP_NEWLINE;
     c->kind = kind;
     c->group = g->next_group++;
