@@ -25,6 +25,8 @@
 #include "amiga/ui.h"
 #include "core/doc.h"
 #include "core/overlay.h"
+#include "core/tools.h"
+#include "amiga/profile.h"
 
 unsigned long __stack = 65536;   /* swapped in by libnix (see Makefile) */
 static const char version[] __attribute__((used)) = "$VER: AmiMaps " AM_VERSION " (22.12.2026)";
@@ -43,7 +45,10 @@ static uint32_t disk_ms[20];
 static int disk_n;
 
 enum { M_OPEN = 1, M_SAVE, M_SAVEAS, M_QUIT, M_UNDO, M_REDO, M_DELETE, M_SPLIT, M_JOIN, M_WPT,
-       M_ZIN, M_ZOUT, M_FIT, M_MODE /* + mode */ };
+       M_ZIN, M_ZOUT, M_FIT, M_FILL, M_PROFILE, M_STATS, M_SIMPLIFY, M_SMOOTH, M_SETTINGS,
+       M_MODE /* + mode */ };
+#define MODE_MENU 4   /* menu number of "Mode" */
+#define PREFS_FILE "ENVARC:AmiMaps.prefs"
 enum { MODE_PAN, MODE_SELECT, MODE_APPEND, MODE_NEWTRK, MODE_NEWRTE, MODE_WPT, NMODES };
 static const char *const mode_names[NMODES] = { "pan", "select", "add points", "new track", "new route", "waypoint" };
 
@@ -66,6 +71,14 @@ static struct NewMenu menu_def[] = {
     { NM_ITEM, (STRPTR)"Zoom in", (STRPTR)"+", 0, 0, (APTR)M_ZIN },
     { NM_ITEM, (STRPTR)"Zoom out", (STRPTR)"-", 0, 0, (APTR)M_ZOUT },
     { NM_ITEM, (STRPTR)"Show whole track", (STRPTR)"W", 0, 0, (APTR)M_FIT },
+    { NM_TITLE, (STRPTR)"Tools", 0, 0, 0, 0 },
+    { NM_ITEM, (STRPTR)"Fill elevations from SRTM...", (STRPTR)"E", 0, 0, (APTR)M_FILL },
+    { NM_ITEM, (STRPTR)"Elevation profile", (STRPTR)"P", 0, 0, (APTR)M_PROFILE },
+    { NM_ITEM, (STRPTR)"Statistics", (STRPTR)"I", 0, 0, (APTR)M_STATS },
+    { NM_ITEM, (STRPTR)"Simplify...", 0, 0, 0, (APTR)M_SIMPLIFY },
+    { NM_ITEM, (STRPTR)"Smooth elevations...", 0, 0, 0, (APTR)M_SMOOTH },
+    { NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
+    { NM_ITEM, (STRPTR)"Settings...", 0, 0, 0, (APTR)M_SETTINGS },
     { NM_TITLE, (STRPTR)"Mode", 0, 0, 0, 0 },
     { NM_ITEM, (STRPTR)"F1 Pan map", 0, CHECKIT | CHECKED, MX(0), (APTR)(M_MODE + 0) },
     { NM_ITEM, (STRPTR)"F2 Select and move", 0, CHECKIT, MX(1), (APTR)(M_MODE + 1) },
@@ -80,6 +93,9 @@ static am_doc doc;
 static struct Menu *menus;
 static int mode = MODE_PAN;
 static char title[160];
+static am_prefs prefs;
+static am_srtm *srtm;
+static struct Screen *pub;
 
 static void view_load(double *lat, double *lon, LONG *zoom)
 {
@@ -270,6 +286,8 @@ static void doc_changed(void)
     am_render_all(&view, &store);
     update_title();
     show_status();
+    if (am_profile_sigmask())
+        am_profile_update(doc.sel_line >= 0 ? &doc.g.lines[doc.sel_line] : NULL, doc.sel_pt);
 }
 
 static void message(const char *text)
@@ -373,7 +391,7 @@ static void set_mode(int m)
     if (menus) {
         ClearMenuStrip(win);
         for (k = 0; k < NMODES; k++) {
-            struct MenuItem *it = ItemAddress(menus, FULLMENUNUM(3, k, NOSUB));
+            struct MenuItem *it = ItemAddress(menus, FULLMENUNUM(MODE_MENU, k, NOSUB));
             if (it) it->Flags = k == m ? it->Flags | CHECKED : it->Flags & ~CHECKED;
         }
         ResetMenuStrip(win, menus);
@@ -487,6 +505,129 @@ static int next_line_of_kind(int line)
     return -1;
 }
 
+
+/* ---- tools ---- */
+
+/* The selected track or route, or -1 (= all) when nothing or a waypoint is selected. */
+static int tool_line(void)
+{
+    return sel_is_line() ? doc.sel_line : -1;
+}
+
+static int has_paths(void)
+{
+    int i;
+    for (i = 0; i < doc.g.n; i++) if (doc.g.lines[i].kind != AM_LINE_WPT && doc.g.lines[i].n) return 1;
+    message("Open or draw a track or route first.");
+    return 0;
+}
+
+static void status_note(const char *text)
+{
+    am_render_status(text);
+}
+
+static void tool_fill(void)
+{
+    char dir[256], tmp[256] = "", note[400];
+    int overwrite = 0, n;
+    if (!has_paths()) return;
+    strcpy(dir, prefs.srtm);
+    if (!am_ui_form(win, "Fill elevations", "SRTM drawer", dir, NULL, tmp, sizeof dir, "Overwrite GPS elevations", &overwrite))
+        return;
+    if (strcmp(dir, prefs.srtm)) {
+        strcpy(prefs.srtm, dir);
+        am_prefs_save(&prefs, PREFS_FILE);
+        if (srtm) am_srtm_close(srtm);
+        srtm = NULL;
+    }
+    if (!srtm && !(srtm = am_srtm_open(prefs.srtm))) { message("Not enough memory."); return; }
+    am_ui_busy(win, 1);
+    n = am_tool_fill(doc.e, &doc.g, srtm, tool_line(), overwrite);
+    am_ui_busy(win, 0);
+    if (n == 0) {
+        snprintf(note, sizeof note, "No heights found. Put N52E021.hgt style files from SRTM into\n%s", prefs.srtm);
+        message(note);
+        return;
+    }
+    doc_changed();
+    snprintf(note, sizeof note, "%d points filled", n);
+    status_note(note);
+}
+
+static void tool_profile(void)
+{
+    if (!sel_is_line()) { message("Select a track or route first (F2)."); return; }
+    if (am_profile_open(pub, &doc.g.lines[doc.sel_line], doc.sel_pt)) message("Cannot open the profile window.");
+}
+
+static void tool_stats(void)
+{
+    am_stats st;
+    char txt[400], head[64];
+    if (!has_paths()) return;
+    am_tool_stats(&doc.g, tool_line(), &st);
+    am_tool_format_stats(&st, txt, sizeof txt);
+    if (tool_line() >= 0) {
+        const char *name = am_gpx_s(&doc.g, doc.g.lines[doc.sel_line].name);
+        snprintf(head, sizeof head, "%s", *name ? name : "Selected line");
+    } else snprintf(head, sizeof head, "All tracks and routes");
+    {
+        char all[480];
+        snprintf(all, sizeof all, "%s\n\n%s", head, txt);
+        am_ui_ask(win, "Statistics", all, "OK");
+    }
+}
+
+static int ask_number(const char *title, const char *label, double *v)
+{
+    char b[32], tmp[4] = "";
+    snprintf(b, sizeof b, "%g", *v);
+    while (am_ui_form(win, title, label, b, NULL, tmp, sizeof b, NULL, NULL)) {
+        char *end;
+        double x = strtod(b, &end);
+        if (end != b && x > 0) { *v = x; return 1; }
+        message("Enter a number greater than 0.");
+    }
+    return 0;
+}
+
+static void tool_simplify(void)
+{
+    static double tol = 10;
+    int before, after;
+    char note[64];
+    if (!has_paths() || !ask_number("Simplify", "Tolerance (m)", &tol)) return;
+    am_ui_busy(win, 1);
+    after = am_tool_simplify(doc.e, &doc.g, tool_line(), tol, &before);
+    am_ui_busy(win, 0);
+    if (after < 0) { message("Not enough memory."); return; }
+    doc_changed();
+    snprintf(note, sizeof note, "%d -> %d points", before, after);
+    status_note(note);
+}
+
+static void tool_smooth(void)
+{
+    static double win_pts = 5;
+    if (!has_paths() || !ask_number("Smooth elevations", "Window (points)", &win_pts)) return;
+    if (am_tool_smooth(doc.e, &doc.g, tool_line(), (int)win_pts) == 0) { message("No elevations to smooth."); return; }
+    doc_changed();
+}
+
+static void tool_settings(void)
+{
+    char cache[256], dir[256];
+    strcpy(cache, prefs.cache);
+    strcpy(dir, prefs.srtm);
+    if (!am_ui_form(win, "Settings", "Tile cache", cache, "SRTM drawer", dir, sizeof cache, NULL, NULL)) return;
+    if (strcmp(dir, prefs.srtm) && srtm) { am_srtm_close(srtm); srtm = NULL; }
+    if (strcmp(cache, prefs.cache)) message("The new tile cache drawer is used after AmiMaps restarts.");
+    strcpy(prefs.cache, cache);
+    strcpy(prefs.srtm, dir);
+    if (am_prefs_save(&prefs, PREFS_FILE)) message("Cannot save ENVARC:AmiMaps.prefs.");
+}
+
 /* Returns 1 when the program should quit. */
 static int menu_command(int id)
 {
@@ -513,6 +654,12 @@ static int menu_command(int id)
     case M_ZIN: zoom_at(1, view.w / 2, view.h / 2); break;
     case M_ZOUT: zoom_at(-1, view.w / 2, view.h / 2); break;
     case M_FIT: fit_all(); break;
+    case M_FILL: tool_fill(); break;
+    case M_PROFILE: tool_profile(); break;
+    case M_STATS: tool_stats(); break;
+    case M_SIMPLIFY: tool_simplify(); break;
+    case M_SMOOTH: tool_smooth(); break;
+    case M_SETTINGS: tool_settings(); break;
     default:
         if (id >= M_MODE && id < M_MODE + NMODES) set_mode(id - M_MODE);
     }
@@ -586,8 +733,10 @@ int main(int argc, char **argv)
     if (menus && LayoutMenus(menus, vi, GTMN_NewLookMenus, TRUE, TAG_DONE)) SetMenuStrip(win, menus);
 
     NameFromLock(GetProgramDir(), (STRPTR)root, sizeof root - 16);
-    AddPart((STRPTR)root, (CONST_STRPTR)"Cache", sizeof root);
-    if (am_fetch_start(tile_port, root, !args[4]) < 0) { printf("AmiMaps: cannot start the loader\n"); goto out; }
+    am_prefs_defaults(&prefs, root);
+    am_prefs_load(&prefs, PREFS_FILE);
+    pub = scr;
+    if (am_fetch_start(tile_port, prefs.cache, !args[4]) < 0) { printf("AmiMaps: cannot start the loader\n"); goto out; }
 
     am_render_resize(&view);
     am_render_all(&view, &store);
@@ -601,7 +750,7 @@ int main(int argc, char **argv)
         struct IntuiMessage *im;
         int pdx = 0, pdy = 0, moved = 0, movex = 0, movey = 0;
         ULONG sig = Wait(1L << win->UserPort->mp_SigBit | 1L << tile_port->mp_SigBit |
-                         1L << timer_port->mp_SigBit | SIGBREAKF_CTRL_C);
+                         1L << timer_port->mp_SigBit | am_profile_sigmask() | SIGBREAKF_CTRL_C);
         if (sig & SIGBREAKF_CTRL_C) quit = 1;
         if (GetMsg(timer_port)) {
             timer_busy = 0;
@@ -610,6 +759,20 @@ int main(int argc, char **argv)
             if (!am_fetch_offline() && !visible_ready()) timer_restart(RETRY_SECS);
         }
         if (take_tiles()) show_status();
+        if (sig & am_profile_sigmask()) {
+            int k = am_profile_handle();
+            if (k >= 0 && doc.sel_line >= 0) {
+                int32_t x, y;
+                doc.sel_pt = k;
+                am_overlay_screen(&view, &doc.g.lines[doc.sel_line].pts[k].w, &x, &y);
+                if (x < 0 || y < 0 || x >= view.w || y >= view.h) {   /* off screen: centre on it */
+                    view.cx = doc.g.lines[doc.sel_line].pts[k].w.x;
+                    view.cy = doc.g.lines[doc.sel_line].pts[k].w.y;
+                    view_changed();
+                }
+                doc_changed();
+            }
+        }
         while ((im = GT_GetIMsg(win->UserPort)) != NULL) {
             ULONG cls = im->Class;
             UWORD code = im->Code, qual = im->Qualifier;
@@ -694,6 +857,8 @@ out:
     }
     if (menus) FreeMenus(menus);
     am_render_set_gpx(NULL, -1, -1);
+    am_profile_close();
+    if (srtm) am_srtm_close(srtm);
     am_overlay_free();
     am_doc_free(&doc);
     if (vi) FreeVisualInfo(vi);

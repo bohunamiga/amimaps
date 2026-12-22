@@ -85,3 +85,7 @@ T_RUN(test_overlay_wpt_and_sel);
 T_RUN(test_doc_save_load);
 T_RUN(test_doc_load_errors);
 T_RUN(test_overlay_dense_vertices);
+T_RUN(test_tool_fill_all_and_undo);
+T_RUN(test_tool_simplify_and_smooth);
+T_RUN(test_tool_stats_text);
+T_RUN(test_prefs_roundtrip);
