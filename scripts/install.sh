@@ -7,6 +7,7 @@ mkdir -p "$dest"
 for f in build/AmiMaps build/FetchTest build/Inject; do
   if [ -f "$f" ]; then cp "$f" "$dest/"; echo "installed $f -> Work:AmiMaps/"; fi
 done
+python3 tools/make_catalog.py polski "$dest/Catalogs/polski/AmiMaps.catalog"
 # Workbench icon, left out on the desktop. Copied only once: Workbench keeps the icon's
 # desktop position inside the .info file, and the program it starts is always the latest build.
 if [ ! -f "$dest/AmiMaps.info" ]; then cp icons/AmiMaps.info "$dest/"; echo "installed icons/AmiMaps.info -> Work:AmiMaps/"; fi

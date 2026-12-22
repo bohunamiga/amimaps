@@ -27,6 +27,7 @@
 #include "core/overlay.h"
 #include "core/tools.h"
 #include "amiga/profile.h"
+#include "amiga/strings.h"
 
 unsigned long __stack = 65536;   /* swapped in by libnix (see Makefile) */
 static const char version[] __attribute__((used)) = "$VER: AmiMaps " AM_VERSION " (22.12.2026)";
@@ -50,42 +51,43 @@ enum { M_OPEN = 1, M_SAVE, M_SAVEAS, M_QUIT, M_UNDO, M_REDO, M_DELETE, M_SPLIT, 
 #define MODE_MENU 4   /* menu number of "Mode" */
 #define PREFS_FILE "ENVARC:AmiMaps.prefs"
 enum { MODE_PAN, MODE_SELECT, MODE_APPEND, MODE_NEWTRK, MODE_NEWRTE, MODE_WPT, NMODES };
-static const char *const mode_names[NMODES] = { "pan", "select", "add points", "new track", "new route", "waypoint" };
+static const int mode_names[NMODES] = { MSG_ST_PAN, MSG_ST_SELECT, MSG_ST_APPEND, MSG_ST_NEWTRK, MSG_ST_NEWRTE, MSG_ST_WPT };
 
+#define L(id) ((STRPTR)(ULONG)(id + 1))   /* catalog id, replaced by the text at start (0 = no label) */
 #define MX(k) (0x3F & ~(1 << (k)))
 static struct NewMenu menu_def[] = {
-    { NM_TITLE, (STRPTR)"Project", 0, 0, 0, 0 },
-    { NM_ITEM, (STRPTR)"Open...", (STRPTR)"O", 0, 0, (APTR)M_OPEN },
-    { NM_ITEM, (STRPTR)"Save", (STRPTR)"S", 0, 0, (APTR)M_SAVE },
-    { NM_ITEM, (STRPTR)"Save as...", (STRPTR)"A", 0, 0, (APTR)M_SAVEAS },
+    { NM_TITLE, L(MSG_PROJECT), 0, 0, 0, 0 },
+    { NM_ITEM, L(MSG_OPEN), (STRPTR)"O", 0, 0, (APTR)M_OPEN },
+    { NM_ITEM, L(MSG_SAVE), (STRPTR)"S", 0, 0, (APTR)M_SAVE },
+    { NM_ITEM, L(MSG_SAVEAS), (STRPTR)"A", 0, 0, (APTR)M_SAVEAS },
     { NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
-    { NM_ITEM, (STRPTR)"Quit", (STRPTR)"Q", 0, 0, (APTR)M_QUIT },
-    { NM_TITLE, (STRPTR)"Edit", 0, 0, 0, 0 },
-    { NM_ITEM, (STRPTR)"Undo", (STRPTR)"Z", 0, 0, (APTR)M_UNDO },
-    { NM_ITEM, (STRPTR)"Redo", (STRPTR)"Y", 0, 0, (APTR)M_REDO },
-    { NM_ITEM, (STRPTR)"Delete point", 0, 0, 0, (APTR)M_DELETE },
-    { NM_ITEM, (STRPTR)"Split track here", 0, 0, 0, (APTR)M_SPLIT },
-    { NM_ITEM, (STRPTR)"Join with next track", 0, 0, 0, (APTR)M_JOIN },
-    { NM_ITEM, (STRPTR)"Waypoint name...", (STRPTR)"N", 0, 0, (APTR)M_WPT },
-    { NM_TITLE, (STRPTR)"View", 0, 0, 0, 0 },
-    { NM_ITEM, (STRPTR)"Zoom in", (STRPTR)"+", 0, 0, (APTR)M_ZIN },
-    { NM_ITEM, (STRPTR)"Zoom out", (STRPTR)"-", 0, 0, (APTR)M_ZOUT },
-    { NM_ITEM, (STRPTR)"Show whole track", (STRPTR)"W", 0, 0, (APTR)M_FIT },
-    { NM_TITLE, (STRPTR)"Tools", 0, 0, 0, 0 },
-    { NM_ITEM, (STRPTR)"Fill elevations from SRTM...", (STRPTR)"E", 0, 0, (APTR)M_FILL },
-    { NM_ITEM, (STRPTR)"Elevation profile", (STRPTR)"P", 0, 0, (APTR)M_PROFILE },
-    { NM_ITEM, (STRPTR)"Statistics", (STRPTR)"I", 0, 0, (APTR)M_STATS },
-    { NM_ITEM, (STRPTR)"Simplify...", 0, 0, 0, (APTR)M_SIMPLIFY },
-    { NM_ITEM, (STRPTR)"Smooth elevations...", 0, 0, 0, (APTR)M_SMOOTH },
+    { NM_ITEM, L(MSG_QUIT), (STRPTR)"Q", 0, 0, (APTR)M_QUIT },
+    { NM_TITLE, L(MSG_EDIT), 0, 0, 0, 0 },
+    { NM_ITEM, L(MSG_UNDO), (STRPTR)"Z", 0, 0, (APTR)M_UNDO },
+    { NM_ITEM, L(MSG_REDO), (STRPTR)"Y", 0, 0, (APTR)M_REDO },
+    { NM_ITEM, L(MSG_DELETE), 0, 0, 0, (APTR)M_DELETE },
+    { NM_ITEM, L(MSG_SPLIT), 0, 0, 0, (APTR)M_SPLIT },
+    { NM_ITEM, L(MSG_JOIN), 0, 0, 0, (APTR)M_JOIN },
+    { NM_ITEM, L(MSG_WPTNAME), (STRPTR)"N", 0, 0, (APTR)M_WPT },
+    { NM_TITLE, L(MSG_VIEW), 0, 0, 0, 0 },
+    { NM_ITEM, L(MSG_ZIN), (STRPTR)"+", 0, 0, (APTR)M_ZIN },
+    { NM_ITEM, L(MSG_ZOUT), (STRPTR)"-", 0, 0, (APTR)M_ZOUT },
+    { NM_ITEM, L(MSG_FIT), (STRPTR)"W", 0, 0, (APTR)M_FIT },
+    { NM_TITLE, L(MSG_TOOLS), 0, 0, 0, 0 },
+    { NM_ITEM, L(MSG_FILL), (STRPTR)"E", 0, 0, (APTR)M_FILL },
+    { NM_ITEM, L(MSG_PROFILE), (STRPTR)"P", 0, 0, (APTR)M_PROFILE },
+    { NM_ITEM, L(MSG_STATS), (STRPTR)"I", 0, 0, (APTR)M_STATS },
+    { NM_ITEM, L(MSG_SIMPLIFY), 0, 0, 0, (APTR)M_SIMPLIFY },
+    { NM_ITEM, L(MSG_SMOOTH), 0, 0, 0, (APTR)M_SMOOTH },
     { NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
-    { NM_ITEM, (STRPTR)"Settings...", 0, 0, 0, (APTR)M_SETTINGS },
-    { NM_TITLE, (STRPTR)"Mode", 0, 0, 0, 0 },
-    { NM_ITEM, (STRPTR)"F1 Pan map", 0, CHECKIT | CHECKED, MX(0), (APTR)(M_MODE + 0) },
-    { NM_ITEM, (STRPTR)"F2 Select and move", 0, CHECKIT, MX(1), (APTR)(M_MODE + 1) },
-    { NM_ITEM, (STRPTR)"F3 Add points to track", 0, CHECKIT, MX(2), (APTR)(M_MODE + 2) },
-    { NM_ITEM, (STRPTR)"F4 Draw new track", 0, CHECKIT, MX(3), (APTR)(M_MODE + 3) },
-    { NM_ITEM, (STRPTR)"F5 Draw new route", 0, CHECKIT, MX(4), (APTR)(M_MODE + 4) },
-    { NM_ITEM, (STRPTR)"F6 Add waypoint", 0, CHECKIT, MX(5), (APTR)(M_MODE + 5) },
+    { NM_ITEM, L(MSG_SETTINGS), 0, 0, 0, (APTR)M_SETTINGS },
+    { NM_TITLE, L(MSG_MODE), 0, 0, 0, 0 },
+    { NM_ITEM, L(MSG_MODE_PAN), 0, CHECKIT | CHECKED, MX(0), (APTR)(M_MODE + 0) },
+    { NM_ITEM, L(MSG_MODE_SELECT), 0, CHECKIT, MX(1), (APTR)(M_MODE + 1) },
+    { NM_ITEM, L(MSG_MODE_APPEND), 0, CHECKIT, MX(2), (APTR)(M_MODE + 2) },
+    { NM_ITEM, L(MSG_MODE_NEWTRK), 0, CHECKIT, MX(3), (APTR)(M_MODE + 3) },
+    { NM_ITEM, L(MSG_MODE_NEWRTE), 0, CHECKIT, MX(4), (APTR)(M_MODE + 4) },
+    { NM_ITEM, L(MSG_MODE_WPT), 0, CHECKIT, MX(5), (APTR)(M_MODE + 5) },
     { NM_END, 0, 0, 0, 0, 0 }
 };
 
@@ -130,9 +132,9 @@ static void show_status(void)
     c.x = view.cx; c.y = view.cy;
     am_world_to_geo(&c, &lat, &lon);
     if (am_fetch_offline())
-        snprintf(s, sizeof s, "%.4f %.4f  z=%d  offline  %s", lat, lon, view.zoom, mode_names[mode]);
+        snprintf(s, sizeof s, "%.4f %.4f  z=%d  %s  %s", lat, lon, view.zoom, T(MSG_OFFLINE), T(mode_names[mode]));
     else
-        snprintf(s, sizeof s, "%.4f %.4f  z=%d  queue=%d  %s", lat, lon, view.zoom, am_fetch_pending(), mode_names[mode]);
+        snprintf(s, sizeof s, "%.4f %.4f  z=%d  %s=%d  %s", lat, lon, view.zoom, T(MSG_QUEUE), am_fetch_pending(), T(mode_names[mode]));
     am_render_status(s);
 }
 
@@ -264,9 +266,14 @@ static void pan(int dx, int dy)
 
 /* ---- GPX document ---- */
 
+static const char *doc_name(void)
+{
+    return doc.path[0] ? am_doc_name(&doc) : T(MSG_UNNAMED);
+}
+
 static void update_title(void)
 {
-    snprintf(title, sizeof title, "AmiMaps %s - %s%s", AM_VERSION, am_doc_name(&doc), am_edit_dirty(doc.e) ? " *" : "");
+    snprintf(title, sizeof title, "AmiMaps %s - %s%s", AM_VERSION, doc_name(), am_edit_dirty(doc.e) ? " *" : "");
     if (!doc.path[0] && !doc.g.n) snprintf(title, sizeof title, "AmiMaps %s", AM_VERSION);
     SetWindowTitles(win, (CONST_STRPTR)title, (CONST_STRPTR)-1);
 }
@@ -292,18 +299,20 @@ static void doc_changed(void)
 
 static void message(const char *text)
 {
-    am_ui_ask(win, "AmiMaps", text, "OK");
+    am_ui_ask(win, "AmiMaps", text, T(MSG_OK));
 }
 
 static int do_save(int as)
 {
     char path[256], err[96];
     strcpy(path, doc.path);
-    if ((as || !path[0]) && !am_ui_file(win, "Save GPX file", 1, 0, path, sizeof path)) return 0;
+    if ((as || !path[0]) && !am_ui_file(win, T(MSG_SAVE_TITLE), 1, 0, path, sizeof path)) return 0;
     am_ui_busy(win, 1);
     if (am_doc_save(&doc, path, err, sizeof err)) {
+        char m[400];
         am_ui_busy(win, 0);
-        message(err);
+        snprintf(m, sizeof m, T(MSG_CANNOT_SAVE), path, err);
+        message(m);
         return 0;
     }
     am_ui_busy(win, 0);
@@ -316,8 +325,8 @@ static int may_discard(void)
 {
     char q[320];
     if (!am_edit_dirty(doc.e)) return 1;
-    snprintf(q, sizeof q, "Save changes to %s?", am_doc_name(&doc));
-    switch (am_ui_ask(win, "AmiMaps", q, "Save|Discard|Cancel")) {
+    snprintf(q, sizeof q, T(MSG_ASK_SAVE), doc_name());
+    switch (am_ui_ask(win, "AmiMaps", q, T(MSG_SAVE_DISCARD_CANCEL))) {
     case 1: return do_save(0);
     case 2: return 1;
     default: return 0;
@@ -358,13 +367,13 @@ static int do_open(const char *given)
     if (given) { strncpy(path, given, sizeof path - 1); path[sizeof path - 1] = 0; }
     else {
         strcpy(path, doc.path);
-        if (!am_ui_file(win, "Open GPX file", 0, 0, path, sizeof path)) return 0;
+        if (!am_ui_file(win, T(MSG_OPEN_TITLE), 0, 0, path, sizeof path)) return 0;
     }
     am_ui_busy(win, 1);
     if (am_doc_load(&doc, path, err, sizeof err)) {
         char m[400];
         am_ui_busy(win, 0);
-        snprintf(m, sizeof m, "Cannot open %s:\n%s", path, err);
+        snprintf(m, sizeof m, T(MSG_CANNOT_OPEN), path, err);
         message(m);
         return 0;
     }
@@ -408,11 +417,11 @@ static void edit_waypoint(void)
 {
     char name[128], desc[128];
     const am_pt *p;
-    if (doc.sel_line < 0 || doc.sel_pt < 0) { message("Select a point first (F2)."); return; }
+    if (doc.sel_line < 0 || doc.sel_pt < 0) { message(T(MSG_SEL_POINT)); return; }
     p = &doc.g.lines[doc.sel_line].pts[doc.sel_pt];
     strncpy(name, am_gpx_s(&doc.g, p->name), sizeof name - 1); name[sizeof name - 1] = 0;
     strncpy(desc, am_gpx_s(&doc.g, p->desc), sizeof desc - 1); desc[sizeof desc - 1] = 0;
-    if (am_ui_form(win, "Point name", "Name", name, "Description", desc, sizeof name, NULL, NULL) &&
+    if (am_ui_form(win, T(MSG_POINT_NAME), T(MSG_NAME), name, T(MSG_DESC), desc, sizeof name, NULL, NULL) &&
         am_edit_set_text(doc.e, &doc.g, doc.sel_line, doc.sel_pt, name, desc) == 0)
         doc_changed();
 }
@@ -449,7 +458,7 @@ static void click_edit(int x, int y, int dbl, int *pan_drag)
         doc_changed();
         break;
     case MODE_APPEND:
-        if (!sel_is_line()) { message("Select a track or route first (F2), then add points (F3)."); break; }
+        if (!sel_is_line()) { message(T(MSG_SEL_LINE_APPEND)); break; }
         screen_point(x, y, &p);
         k = doc.sel_pt >= 0 ? doc.sel_pt + 1 : doc.g.lines[doc.sel_line].n;
         if (am_edit_replace(doc.e, &doc.g, doc.sel_line, k, 0, &p, 1) == 0) doc.sel_pt = k;
@@ -518,7 +527,7 @@ static int has_paths(void)
 {
     int i;
     for (i = 0; i < doc.g.n; i++) if (doc.g.lines[i].kind != AM_LINE_WPT && doc.g.lines[i].n) return 1;
-    message("Open or draw a track or route first.");
+    message(T(MSG_NEED_PATH));
     return 0;
 }
 
@@ -533,7 +542,7 @@ static void tool_fill(void)
     int overwrite = 0, n;
     if (!has_paths()) return;
     strcpy(dir, prefs.srtm);
-    if (!am_ui_form(win, "Fill elevations", "SRTM drawer", dir, NULL, tmp, sizeof dir, "Overwrite GPS elevations", &overwrite))
+    if (!am_ui_form(win, T(MSG_FILL_TITLE), T(MSG_SRTM_DIR), dir, NULL, tmp, sizeof dir, T(MSG_OVERWRITE), &overwrite))
         return;
     if (strcmp(dir, prefs.srtm)) {
         strcpy(prefs.srtm, dir);
@@ -541,24 +550,24 @@ static void tool_fill(void)
         if (srtm) am_srtm_close(srtm);
         srtm = NULL;
     }
-    if (!srtm && !(srtm = am_srtm_open(prefs.srtm))) { message("Not enough memory."); return; }
+    if (!srtm && !(srtm = am_srtm_open(prefs.srtm))) { message(T(MSG_NO_MEMORY)); return; }
     am_ui_busy(win, 1);
     n = am_tool_fill(doc.e, &doc.g, srtm, tool_line(), overwrite);
     am_ui_busy(win, 0);
     if (n == 0) {
-        snprintf(note, sizeof note, "No heights found. Put N52E021.hgt style files from SRTM into\n%s", prefs.srtm);
+        snprintf(note, sizeof note, T(MSG_NO_HEIGHTS), prefs.srtm);
         message(note);
         return;
     }
     doc_changed();
-    snprintf(note, sizeof note, "%d points filled", n);
+    snprintf(note, sizeof note, T(MSG_FILLED), n);
     status_note(note);
 }
 
 static void tool_profile(void)
 {
-    if (!sel_is_line()) { message("Select a track or route first (F2)."); return; }
-    if (am_profile_open(pub, &doc.g.lines[doc.sel_line], doc.sel_pt)) message("Cannot open the profile window.");
+    if (!sel_is_line()) { message(T(MSG_SEL_LINE)); return; }
+    if (am_profile_open(pub, &doc.g.lines[doc.sel_line], doc.sel_pt)) message(T(MSG_PROFILE_FAIL));
 }
 
 static void tool_stats(void)
@@ -567,15 +576,20 @@ static void tool_stats(void)
     char txt[400], head[64];
     if (!has_paths()) return;
     am_tool_stats(&doc.g, tool_line(), &st);
-    am_tool_format_stats(&st, txt, sizeof txt);
+    {
+        static const char *lab[8];
+        lab[0] = T(MSG_ST_POINTS); lab[1] = T(MSG_ST_LENGTH); lab[2] = T(MSG_ST_ASCENT); lab[3] = T(MSG_ST_DESCENT);
+        lab[4] = T(MSG_ST_LOWEST); lab[5] = T(MSG_ST_HIGHEST); lab[6] = T(MSG_ST_TIME); lab[7] = T(MSG_ST_SPEED);
+        am_tool_format_stats(&st, lab, txt, sizeof txt);
+    }
     if (tool_line() >= 0) {
         const char *name = am_gpx_s(&doc.g, doc.g.lines[doc.sel_line].name);
-        snprintf(head, sizeof head, "%s", *name ? name : "Selected line");
-    } else snprintf(head, sizeof head, "All tracks and routes");
+        snprintf(head, sizeof head, "%s", *name ? name : T(MSG_SEL_LINE_NAME));
+    } else snprintf(head, sizeof head, "%s", T(MSG_ALL_LINES));
     {
         char all[480];
         snprintf(all, sizeof all, "%s\n\n%s", head, txt);
-        am_ui_ask(win, "Statistics", all, "OK");
+        am_ui_ask(win, T(MSG_STATS), all, T(MSG_OK));
     }
 }
 
@@ -587,7 +601,7 @@ static int ask_number(const char *title, const char *label, double *v)
         char *end;
         double x = strtod(b, &end);
         if (end != b && x > 0) { *v = x; return 1; }
-        message("Enter a number greater than 0.");
+        message(T(MSG_NUMBER));
     }
     return 0;
 }
@@ -597,21 +611,22 @@ static void tool_simplify(void)
     static double tol = 10;
     int before, after;
     char note[64];
-    if (!has_paths() || !ask_number("Simplify", "Tolerance (m)", &tol)) return;
+    if (!has_paths() || !ask_number(T(MSG_SIMPLIFY_TITLE), T(MSG_TOLERANCE), &tol)) return;
     am_ui_busy(win, 1);
     after = am_tool_simplify(doc.e, &doc.g, tool_line(), tol, &before);
     am_ui_busy(win, 0);
-    if (after < 0) { message("Not enough memory."); return; }
+    if (after < 0) { message(T(MSG_NO_MEMORY)); return; }
+    doc.sel_pt = -1;   /* point numbers changed */
     doc_changed();
-    snprintf(note, sizeof note, "%d -> %d points", before, after);
+    snprintf(note, sizeof note, T(MSG_SIMPLIFIED), before, after);
     status_note(note);
 }
 
 static void tool_smooth(void)
 {
     static double win_pts = 5;
-    if (!has_paths() || !ask_number("Smooth elevations", "Window (points)", &win_pts)) return;
-    if (am_tool_smooth(doc.e, &doc.g, tool_line(), (int)win_pts) == 0) { message("No elevations to smooth."); return; }
+    if (!has_paths() || !ask_number(T(MSG_SMOOTH_TITLE), T(MSG_WINDOW_PTS), &win_pts)) return;
+    if (am_tool_smooth(doc.e, &doc.g, tool_line(), (int)win_pts) == 0) { message(T(MSG_NOTHING_SMOOTH)); return; }
     doc_changed();
 }
 
@@ -620,12 +635,12 @@ static void tool_settings(void)
     char cache[256], dir[256];
     strcpy(cache, prefs.cache);
     strcpy(dir, prefs.srtm);
-    if (!am_ui_form(win, "Settings", "Tile cache", cache, "SRTM drawer", dir, sizeof cache, NULL, NULL)) return;
+    if (!am_ui_form(win, T(MSG_SETTINGS_TITLE), T(MSG_CACHE_DIR), cache, T(MSG_SRTM_DIR), dir, sizeof cache, NULL, NULL)) return;
     if (strcmp(dir, prefs.srtm) && srtm) { am_srtm_close(srtm); srtm = NULL; }
-    if (strcmp(cache, prefs.cache)) message("The new tile cache drawer is used after AmiMaps restarts.");
+    if (strcmp(cache, prefs.cache)) message(T(MSG_CACHE_RESTART));
     strcpy(prefs.cache, cache);
     strcpy(prefs.srtm, dir);
-    if (am_prefs_save(&prefs, PREFS_FILE)) message("Cannot save ENVARC:AmiMaps.prefs.");
+    if (am_prefs_save(&prefs, PREFS_FILE)) message(T(MSG_PREFS_FAIL));
 }
 
 /* Returns 1 when the program should quit. */
@@ -641,12 +656,12 @@ static int menu_command(int id)
     case M_DELETE: delete_selected(); break;
     case M_SPLIT:
         if (!sel_is_line() || am_edit_split(doc.e, &doc.g, doc.sel_line, doc.sel_pt))
-            message("Select an inner point of a track or route (F2), then split.");
+            message(T(MSG_SEL_SPLIT));
         else { doc.sel_line++; doc.sel_pt = 0; doc_changed(); }
         break;
     case M_JOIN: {
         int j = sel_is_line() ? next_line_of_kind(doc.sel_line) : -1;
-        if (j < 0 || am_edit_join(doc.e, &doc.g, doc.sel_line, j)) message("Select a track or route that has another one after it.");
+        if (j < 0 || am_edit_join(doc.e, &doc.g, doc.sel_line, j)) message(T(MSG_SEL_JOIN));
         else doc_changed();
         break;
     }
@@ -668,8 +683,8 @@ static int menu_command(int id)
 
 int main(int argc, char **argv)
 {
-    static const char tmpl[] = "FILE,LAT/K,LON/K,ZOOM/K/N,OFFLINE/S,BENCH/S";
-    LONG args[6] = { 0, 0, 0, 0, 0, 0 };
+    static const char tmpl[] = "FILE,LAT/K,LON/K,ZOOM/K/N,OFFLINE/S,BENCH/S,LANGUAGE/K";
+    LONG args[7] = { 0, 0, 0, 0, 0, 0, 0 };
     struct RDArgs *ra;
     struct Screen *scr = NULL;
     APTR vi = NULL;
@@ -692,6 +707,12 @@ int main(int argc, char **argv)
     } else {
         ra = ReadArgs((CONST_STRPTR)tmpl, args, NULL);
         if (!ra) { PrintFault(IoErr(), (CONST_STRPTR)"AmiMaps"); am_doc_free(&doc); return 10; }
+    }
+    am_locale_open(args[6] ? (char *)args[6] : NULL);
+    {
+        struct NewMenu *m;
+        for (m = menu_def; m->nm_Type != NM_END; m++)
+            if (m->nm_Label != NM_BARLABEL) m->nm_Label = (STRPTR)T((int)(ULONG)m->nm_Label - 1);
     }
     view_load(&lat, &lon, &zoom);
     if (args[1]) lat = atof((char *)args[1]);
@@ -742,9 +763,9 @@ int main(int argc, char **argv)
     am_render_all(&view, &store);
     view_changed();
 
-    if (args[5]) { bench(); quit = 2; }
-    else if (args[0]) do_open((char *)args[0]);
+    if (args[0]) do_open((char *)args[0]);
     else if (wb_file[0]) do_open(wb_file);
+    if (args[5]) { bench(); quit = 2; }   /* with FILE: measures panning over the loaded track */
     rc = 0;
     while (!quit) {
         struct IntuiMessage *im;
@@ -872,5 +893,6 @@ out:
     if (tile_port) DeleteMsgPort(tile_port);
     FreeVec(tiles);
     if (ra) FreeArgs(ra);
+    am_locale_close();
     return rc;
 }

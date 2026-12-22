@@ -94,15 +94,18 @@ void am_tool_stats(const am_gpx *g, int line, am_stats *s)
     }
 }
 
-int am_tool_format_stats(const am_stats *s, char *out, int max)
+int am_tool_format_stats(const am_stats *s, const char *const *lab, char *out, int max)
 {
-    int n = snprintf(out, max, "Points: %d\nLength: %.2f km", s->points, s->length_m / 1000);
+    static const char *const en[8] = { "Points", "Length", "Ascent", "Descent", "Lowest", "Highest", "Time", "Average speed" };
+    int n;
+    if (!lab) lab = en;
+    n = snprintf(out, max, "%s: %d\n%s: %.2f km", lab[0], s->points, lab[1], s->length_m / 1000);
     if (s->has_ele && n < max)
-        n += snprintf(out + n, max - n, "\nAscent: %.0f m\nDescent: %.0f m\nLowest: %.0f m\nHighest: %.0f m",
-                      s->ascent_m, s->descent_m, s->ele_min, s->ele_max);
+        n += snprintf(out + n, max - n, "\n%s: %.0f m\n%s: %.0f m\n%s: %.0f m\n%s: %.0f m",
+                      lab[2], s->ascent_m, lab[3], s->descent_m, lab[4], s->ele_min, lab[5], s->ele_max);
     if (s->has_time && n < max)
-        n += snprintf(out + n, max - n, "\nTime: %d:%02d:%02d\nAverage speed: %.1f km/h",
-                      (int)(s->duration_s / 3600), (int)(s->duration_s / 60 % 60), (int)(s->duration_s % 60), s->speed_kmh);
+        n += snprintf(out + n, max - n, "\n%s: %d:%02d:%02d\n%s: %.1f km/h", lab[6], (int)(s->duration_s / 3600),
+                      (int)(s->duration_s / 60 % 60), (int)(s->duration_s % 60), lab[7], s->speed_kmh);
     return n < max ? n : max - 1;
 }
 

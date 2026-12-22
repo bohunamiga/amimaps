@@ -90,7 +90,7 @@ void test_tool_stats_text(void)
     am_tool_stats(&g, -1, &s);
     T_EQ_INT(s.points, 22);
     T_ASSERT(fabs(s.length_m - 10 * (am_dist_m(52.5, 21.1, 52.5, 21.101) + am_dist_m(52.6, 21.1, 52.6, 21.101))) < 1);
-    T_ASSERT(am_tool_format_stats(&s, txt, sizeof txt) > 0);
+    T_ASSERT(am_tool_format_stats(&s, NULL, txt, sizeof txt) > 0);
     T_ASSERT(strstr(txt, "1.3") != NULL);   /* about 1.36 km */
     am_gpx_free(&g);
 }

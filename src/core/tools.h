@@ -10,7 +10,8 @@ int am_tool_fill(am_edit *e, am_gpx *g, am_srtm *s, int line, int overwrite);   
 int am_tool_simplify(am_edit *e, am_gpx *g, int line, double tol_m, int *before);  /* points left; -1 no memory */
 int am_tool_smooth(am_edit *e, am_gpx *g, int line, int window);                   /* lines changed */
 void am_tool_stats(const am_gpx *g, int line, am_stats *s);                        /* summed over tracks and routes */
-int am_tool_format_stats(const am_stats *s, char *out, int max);                   /* text for a requester */
+/* Text for a requester. lab: 8 labels (points, length, ascent, descent, lowest, highest, time, speed) or NULL = English. */
+int am_tool_format_stats(const am_stats *s, const char *const *lab, char *out, int max);
 
 typedef struct { char cache[256], srtm[256]; } am_prefs;
 void am_prefs_defaults(am_prefs *p, const char *progdir);

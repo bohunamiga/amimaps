@@ -2,19 +2,57 @@
 
 Przeglądarka map OpenStreetMap i edytor GPX dla AmigaOS 3.2 (68040 z FPU, 32 MB fast, AGA).
 
-Stan: etap 1 gotowy: mapa w oknie, przesuwanie, zmiana skali i pamięć podręczna kafli.
+Wersja 0.2: mapa w oknie, pamięć podręczna kafli, wczytywanie, edycja i zapis plików GPX, wysokości z SRTM, profil wysokości, statystyki, upraszczanie i wygładzanie śladu.
 
 ## Użycie
 
 ```
-AmiMaps [LAT=<szerokość>] [LON=<długość>] [ZOOM=<0..19>] [OFFLINE] [BENCH]
+AmiMaps [FILE=<plik.gpx>] [LAT=<szerokość>] [LON=<długość>] [ZOOM=<0..19>] [OFFLINE] [BENCH] [LANGUAGE=<język>]
 ```
 
-- Przeciągnij mapę lewym przyciskiem. Kółko myszy zmienia skalę wokół kursora, a podwójne kliknięcie przybliża.
-- Klawisze `+` i `-` zmieniają skalę, strzałki przesuwają mapę o ćwierć okna, `Esc` zamyka program.
-- `OFFLINE` wyłącza sieć: program pokazuje tylko kafle zapisane w `Cache` obok programu.
-- `BENCH` mierzy szybkość przesuwania i odczytu kafli z dysku, wypisuje wynik i kończy pracę.
+- `FILE` otwiera plik GPX i pokazuje cały ślad. Z Workbencha plik otworzysz, gdy ikona pliku GPX ma AmiMaps jako narzędzie domyślne (Default Tool).
+- `OFFLINE` wyłącza sieć: program pokazuje tylko kafle zapisane w katalogu kafli.
+- `BENCH` mierzy szybkość przesuwania i odczytu kafli z dysku, wypisuje wynik i kończy pracę. Z `FILE` mierzy przesuwanie nad wczytanym śladem.
+- `LANGUAGE=polski` wybiera język bez zmiany ustawień systemu. Bez tego argumentu program bierze język z preferencji Locale. Polski katalog leży w `Catalogs/polski/AmiMaps.catalog` obok programu.
 - Ostatni widok jest zapisywany w `ENVARC:AmiMaps.view`. Pierwsze uruchomienie pokazuje Warszawę.
+
+### Mapa
+
+- Przeciągnij mapę lewym przyciskiem w trybie F1. W pozostałych trybach przeciągnij środkowym przyciskiem albo z wciśniętym Shift.
+- Kółko myszy zmienia skalę wokół kursora, a podwójne kliknięcie przybliża.
+- Klawisze `+` i `-` zmieniają skalę, a strzałki przesuwają mapę o ćwierć okna.
+- Widok > Pokaż cały ślad (Amiga-W) dopasowuje mapę do wszystkich punktów pliku.
+
+### Edycja
+
+Tryb wybierasz klawiszem funkcyjnym albo z menu Tryb. Bieżący tryb jest widoczny na pasku stanu.
+
+| Klawisz | Tryb | Kliknięcie w mapę |
+|---|---|---|
+| F1 | przesuwanie | przesuwa mapę |
+| F2 | zaznaczanie | zaznacza punkt; przeciągnięcie przesuwa punkt; podwójne kliknięcie w punkt nawigacyjny otwiera jego nazwę |
+| F3 | dodawanie punktów | dodaje punkt za zaznaczonym punktem śladu albo trasy |
+| F4 | nowy ślad | zaczyna nowy ślad i przechodzi do F3 |
+| F5 | nowa trasa | zaczyna nową trasę i przechodzi do F3 |
+| F6 | punkt | dodaje punkt nawigacyjny i pyta o nazwę |
+
+- `Del` albo `Backspace` usuwa zaznaczony punkt.
+- `Esc` kończy rysowanie, a drugie `Esc` zdejmuje zaznaczenie.
+- Amiga-Z cofa zmianę, Amiga-Y ją ponawia. Historia nie ma limitu.
+- Edycja > Podziel ślad w tym punkcie dzieli ślad na dwa. Edycja > Połącz z następnym śladem dokleja następny ślad tego samego rodzaju.
+- Tytuł okna pokazuje `*`, gdy plik ma niezapisane zmiany. Przed zamknięciem albo otwarciem innego pliku program pyta o zapis.
+- Zapis idzie najpierw do pliku `.tmp`. Plik docelowy jest zastępowany dopiero po udanym zapisie.
+
+### Narzędzia
+
+Narzędzia działają na zaznaczonym śladzie albo trasie. Gdy nic nie jest zaznaczone, działają na wszystkich śladach i trasach.
+
+- Wysokości z SRTM (Amiga-E) wpisuje wysokości z plików SRTM, np. `N52E021.hgt`. Program czyta pliki SRTM1 i SRTM3 z katalogu `SRTM` obok programu. Pliki pobierzesz np. z https://dwtkns.com/srtm30m/. Pole „Zastąp wysokości z GPS” nadpisuje wysokości zapisane przez odbiornik.
+- Profil wysokości (Amiga-P) otwiera okno z wykresem wysokości od odległości. Kliknięcie w wykres zaznacza punkt na mapie.
+- Statystyki (Amiga-I) pokazują długość, sumę podejść i zejść, najniższą i najwyższą wysokość, czas i średnią prędkość.
+- Uprość usuwa punkty, które leżą bliżej niż podana tolerancja od linii śladu (algorytm Douglasa–Peuckera, domyślnie 10 m).
+- Wygładź wysokości uśrednia wysokość każdego punktu z sąsiadami (domyślnie okno 5 punktów).
+- Ustawienia zmieniają katalog kafli i katalog SRTM. Program zapisuje je w `ENVARC:AmiMaps.prefs`. Nowy katalog kafli działa po ponownym uruchomieniu.
 
 Program potrzebuje stosu TCP/IP (`bsdsocket.library`) i AmiSSL 5.
 
@@ -36,6 +74,8 @@ Mapa: © OpenStreetMap contributors (https://www.openstreetmap.org/copyright).
 | Pierwszy kafel z sieci: DNS, TCP, TLS 1.3, PNG, paleta, zapis | WinUAE 68040/25 MHz | 1,5 s |
 | Kolejny kafel na tym samym połączeniu | WinUAE 68040/25 MHz | 0,23 s |
 | Odświeżenie kafla starszego niż 7 dni (304) | WinUAE 68040/25 MHz | 0,1 s |
+| Nakładka GPX, ślad 10 000 punktów, pełna klatka 640×480 | Linux, Ryzen | 0,05 ms |
+| Przesuwanie mapy z śladem 10 000 punktów / bez śladu (`AmiMaps FILE=… BENCH`) | WinUAE 68060 z JIT (konfiguracja PPC) | 689 / 1587 klatek/s |
 | Otwarcie bsdsocket.library i AmiSSL | WinUAE 68040/25 MHz | 1,1–1,9 s |
 
 Maszyna testowa: WinUAE z chipsetem i blitterem w trybie cycle-exact i 68040 taktowanym na 25 MHz bez trybu cycle-exact. W tym trybie WinUAE nie modeluje pamięci podręcznej 68040, przez co wszystko działało 3–5 razy wolniej niż na prawdziwym sprzęcie.

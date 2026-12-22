@@ -10,10 +10,11 @@
 #include <proto/graphics.h>
 #include "amiga/profile.h"
 #include "core/track.h"
+#include "amiga/strings.h"
 
 static struct Window *pw;
 static double *dist, *ele;
-static int *idx, n, cap, sel = -1;
+static int *idx, n, cap, sel = -1, have_line;
 static double dmax, emin, emax;
 static int px0, py0, pw_, ph_;   /* plot rectangle inside the window */
 
@@ -50,7 +51,7 @@ static void draw(void)
     SetAPen(rp, pens ? pens[TEXTPEN] : 1);
     SetDrMd(rp, JAM1);
     if (pw_ < 20 || ph_ < 20) goto out;
-    if (n < 2) { label(px0, py0, "No heights on this line (Tools > Fill elevations)."); goto out; }
+    if (n < 2) { label(px0, py0, T(have_line ? MSG_PROFILE_EMPTY : MSG_SEL_LINE)); goto out; }
     Move(rp, px0 - 1, py0); Draw(rp, px0 - 1, py0 + ph_); Draw(rp, px0 + pw_, py0 + ph_);
     snprintf(b, sizeof b, "%.0f m", emax); label(pw->BorderLeft + 4, py0, b);
     snprintf(b, sizeof b, "%.0f m", emin); label(pw->BorderLeft + 4, py0 + ph_ - rp->TxHeight, b);
@@ -80,6 +81,7 @@ void am_profile_update(const am_line *l, int sel_pt)
     if (!pw) return;
     n = 0;
     sel = sel_pt;
+    have_line = l != NULL;
     if (l && l->n > cap) {
         double *d = realloc(dist, l->n * sizeof *d), *e;
         int *x;
@@ -103,7 +105,7 @@ void am_profile_update(const am_line *l, int sel_pt)
 int am_profile_open(struct Screen *scr, const am_line *l, int sel_pt)
 {
     if (!pw) {
-        pw = OpenWindowTags(NULL, WA_PubScreen, (ULONG)scr, WA_Title, (ULONG)"Elevation profile",
+        pw = OpenWindowTags(NULL, WA_PubScreen, (ULONG)scr, WA_Title, (ULONG)T(MSG_PROFILE),
                             WA_Left, 0, WA_Top, scr->Height - 180, WA_Width, scr->Width > 640 ? 640 : scr->Width,
                             WA_Height, 170, WA_MinWidth, 200, WA_MinHeight, 90, WA_MaxWidth, -1, WA_MaxHeight, -1,
                             WA_DragBar, TRUE, WA_DepthGadget, TRUE, WA_CloseGadget, TRUE, WA_SizeGadget, TRUE,

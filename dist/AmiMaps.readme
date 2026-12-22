@@ -1,8 +1,8 @@
-Short:        OpenStreetMap viewer in a Workbench window
+Short:        OpenStreetMap viewer and GPX editor
 Author:       Grzegorz "Kashoob" Kaszuba
 Uploader:     @UPLOADER@
 Type:         comm/net
-Version:      0.1.1
+Version:      0.2
 Architecture: m68k-amigaos >= 3.2.0
 Requires:     bsdsocket.library (TCP/IP stack), AmiSSL 5
 Distribution: Aminet
@@ -11,8 +11,10 @@ AmiMaps shows OpenStreetMap in a window on the Workbench screen. Drag the
 map with the mouse, zoom with the wheel or a double click, and the tiles
 you have seen stay on disk for the next time, also without a network.
 
-This is the first release (stage 1): map window, panning, zoom and the
-tile cache. GPX tracks, elevation profiles and track editing come next.
+Version 0.2 opens, draws, edits and saves GPX files: tracks, routes and
+waypoints. It fills in heights from SRTM elevation files, shows an
+elevation profile and track statistics, simplifies tracks and smooths
+heights. Menus and messages are in English and Polish.
 
 Requirements
 ------------
@@ -27,21 +29,43 @@ Requirements
 Installation
 ------------
 Copy the AmiMaps drawer anywhere. Tiles are stored in the Cache drawer
-next to the program, created on first start.
+next to the program, created on first start. For heights, put SRTM files
+(SRTM1 or SRTM3 .hgt, e.g. N52E021.hgt) into a drawer named SRTM next to
+the program, or choose another drawer in Tools > Settings.
 
 Usage
 -----
 Double-click the icon, or from the Shell:
 
-  AmiMaps [LAT=<latitude>] [LON=<longitude>] [ZOOM=<0..19>] [OFFLINE] [BENCH]
+  AmiMaps [FILE=<file.gpx>] [LAT=<latitude>] [LON=<longitude>]
+          [ZOOM=<0..19>] [OFFLINE] [BENCH] [LANGUAGE=<language>]
 
-- drag with the left button to move the map
+- FILE opens a GPX file and shows the whole track; a GPX project icon
+  with AmiMaps as its default tool opens the same way
+- drag with the left button to move the map (F1 mode); in the other
+  modes drag with the middle button or with Shift held
 - mouse wheel zooms around the pointer, double click zooms in
-- + and - zoom, cursor keys move the map by a quarter window, Esc quits
+- + and - zoom, cursor keys move the map by a quarter window
 - OFFLINE: no network, only tiles from the cache
 - BENCH: measures panning speed and tile loading, prints it and quits
+- LANGUAGE=polski: Polish menus without changing the Locale prefs
 
-The last view is saved in ENVARC:AmiMaps.view.
+Editing modes (F-keys or the Mode menu):
+  F1 pan the map         F4 draw a new track
+  F2 select, drag points F5 draw a new route
+  F3 add points          F6 add a waypoint
+Del deletes the selected point, Esc ends drawing, Amiga-Z undo,
+Amiga-Y redo (no limit). The Edit menu also splits and joins tracks.
+The title shows * when there are unsaved changes; AmiMaps asks before
+closing. Files are written to a .tmp file first, then replace the old one.
+
+Tools work on the selected track or route, or on all of them:
+fill heights from SRTM, elevation profile (click to find the point on
+the map), statistics (length, ascent, descent, time, speed), simplify
+(Douglas-Peucker, 10 m) and smooth heights (5 points).
+
+The last view is saved in ENVARC:AmiMaps.view, the drawers in
+ENVARC:AmiMaps.prefs.
 
 Speed
 -----
@@ -67,6 +91,8 @@ zlib by Jean-loup Gailly and Mark Adler.
 
 History
 -------
+0.2 (22.12.2026) GPX: open, show, edit, save; SRTM heights, elevation
+                 profile, statistics, simplify, smooth; Polish catalog
 0.1.1 (22.12.2026) fix: 0.1 never downloaded tiles, it showed only
                    tiles already on disk
 0.1 (21.12.2026) first release

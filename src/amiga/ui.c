@@ -10,6 +10,7 @@
 #include <proto/asl.h>
 #include <proto/graphics.h>
 #include "amiga/ui.h"
+#include "amiga/strings.h"
 
 struct Library *AslBase;
 
@@ -102,9 +103,9 @@ int am_ui_form(struct Window *w, const char *title, const char *label1, char *te
     }
     y += row + 4;
     ng.ng_TopEdge = y; ng.ng_Height = fh + 6; ng.ng_Width = 90; ng.ng_Flags = PLACETEXT_IN;
-    ng.ng_LeftEdge = 12; ng.ng_GadgetText = (STRPTR)"OK"; ng.ng_GadgetID = G_OK;
+    ng.ng_LeftEdge = 12; ng.ng_GadgetText = (STRPTR)T(MSG_OK); ng.ng_GadgetID = G_OK;
     g = CreateGadget(BUTTON_KIND, g, &ng, TAG_DONE);
-    ng.ng_LeftEdge = width - 12 - 90; ng.ng_GadgetText = (STRPTR)"Cancel"; ng.ng_GadgetID = G_CANCEL;
+    ng.ng_LeftEdge = width - 12 - 90; ng.ng_GadgetText = (STRPTR)T(MSG_CANCEL); ng.ng_GadgetID = G_CANCEL;
     g = CreateGadget(BUTTON_KIND, g, &ng, TAG_DONE);
     if (g) dw = OpenWindowTags(NULL, WA_PubScreen, (ULONG)scr, WA_Title, (ULONG)title,
                                WA_Left, w->LeftEdge + (w->Width - width) / 2, WA_Top, w->TopEdge + 40,
