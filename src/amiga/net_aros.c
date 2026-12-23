@@ -49,17 +49,39 @@ static int load_ca_bundle(void)
     size_t n;
     int i, r;
     for (i = 0; ca_paths[i] && !f; i++) f = fopen(ca_paths[i], "rb");
-    if (!f) return -1;
+    if (!f) {
+        fprintf(stderr, "AmiMaps network: cannot open CA bundle (SYS:Certificates, PROGDIR, DEVS:Certificates)\n");
+        return -1;
+    }
     buf = malloc(CA_MAX);
-    if (!buf) { fclose(f); return -1; }
+    if (!buf) {
+        fprintf(stderr, "AmiMaps network: cannot allocate CA bundle buffer\n");
+        fclose(f);
+        return -1;
+    }
     n = fread(buf, 1, CA_MAX - 1, f);
+    if (ferror(f)) {
+        fprintf(stderr, "AmiMaps network: error reading CA bundle %s\n", ca_paths[i - 1]);
+        fclose(f);
+        free(buf);
+        return -1;
+    }
     fclose(f);
-    if (n == 0) { free(buf); return -1; }
+    if (n == 0) {
+        fprintf(stderr, "AmiMaps network: CA bundle %s is empty\n", ca_paths[i - 1]);
+        free(buf);
+        return -1;
+    }
     buf[n] = 0;
     mbedtls_x509_crt_init(&ca_chain);
     r = mbedtls_x509_crt_parse(&ca_chain, buf, n + 1);
     free(buf);
-    if (r < 0) { mbedtls_x509_crt_free(&ca_chain); return -1; }
+    if (r < 0) {
+        fprintf(stderr, "AmiMaps network: cannot parse CA bundle %s (%lu bytes, mbedTLS error %d)\n",
+                ca_paths[i - 1], (unsigned long)n, r);
+        mbedtls_x509_crt_free(&ca_chain);
+        return -1;
+    }
     ca_loaded = 1;
     return 0;
 }
@@ -82,7 +104,10 @@ int am_net_init(void)
 {
     if (SocketBase) return 0;
     SocketBase = OpenLibrary((CONST_STRPTR)"bsdsocket.library", 4);
-    if (!SocketBase) return -1;
+    if (!SocketBase) {
+        fprintf(stderr, "AmiMaps network: cannot open bsdsocket.library version 4\n");
+        return -1;
+    }
     if (!ca_loaded) {
         if (load_ca_bundle() != 0) {
             CloseLibrary(SocketBase);
@@ -234,11 +259,18 @@ static int connect_tls(am_conn *c)
 am_conn *am_conn_open(const char *host)
 {
     am_conn *c = calloc(1, sizeof *c);
-    if (!c) return NULL;
+    if (!c) {
+        fprintf(stderr, "AmiMaps network: cannot allocate connection\n");
+        return NULL;
+    }
     strncpy(c->host, host, sizeof c->host - 1);
     c->sock = -1;
     c->buf = malloc(BUF_SIZE);
-    if (!c->buf) { am_conn_close(c); return NULL; }
+    if (!c->buf) {
+        fprintf(stderr, "AmiMaps network: cannot allocate connection buffer\n");
+        am_conn_close(c);
+        return NULL;
+    }
     return c;
 }
 
