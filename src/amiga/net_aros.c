@@ -26,30 +26,41 @@
 #define BUF_SIZE   (256 * 1024)
 #define IO_TIMEOUT 20   /* seconds without progress before a connection is dropped */
 #define DOWN_MS    30000
-#define CA_BUNDLE  "SYS:Certificates/ca-bundle.crt"
 #define CA_MAX     (512 * 1024)
+
+static const char *const ca_paths[] = {
+    "SYS:Certificates/ca-bundle.crt",
+    "PROGDIR:ca-bundle.crt",
+    "DEVS:Certificates/ca-bundle.crt",
+    NULL
+};
 
 struct Library *SocketBase;
 static mbedtls_x509_crt ca_chain;
 static int ca_loaded;
 
 /* libmbedx509 in the AROS SDK is built without MBEDTLS_FS_IO, so read the
-   system CA bundle ourselves and hand the PEM data to mbedtls_x509_crt_parse(). */
+   system CA bundle ourselves and hand the PEM data to mbedtls_x509_crt_parse().
+   PEM parsing requires a buffer that includes the terminating NUL byte. */
 static int load_ca_bundle(void)
 {
-    FILE *f = fopen(CA_BUNDLE, "rb");
+    FILE *f = NULL;
     unsigned char *buf;
     size_t n;
-    int r;
+    int i, r;
+    for (i = 0; ca_paths[i] && !f; i++) f = fopen(ca_paths[i], "rb");
     if (!f) return -1;
     buf = malloc(CA_MAX);
     if (!buf) { fclose(f); return -1; }
-    n = fread(buf, 1, CA_MAX, f);
+    n = fread(buf, 1, CA_MAX - 1, f);
     fclose(f);
+    if (n == 0) { free(buf); return -1; }
+    buf[n] = 0;
     mbedtls_x509_crt_init(&ca_chain);
-    r = mbedtls_x509_crt_parse(&ca_chain, buf, n);
+    r = mbedtls_x509_crt_parse(&ca_chain, buf, n + 1);
     free(buf);
-    if (r != 0) { mbedtls_x509_crt_free(&ca_chain); return -1; }
+    if (r < 0) { mbedtls_x509_crt_free(&ca_chain); return -1; }
+    ca_loaded = 1;
     return 0;
 }
 
