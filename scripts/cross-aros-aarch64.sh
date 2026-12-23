@@ -26,7 +26,7 @@ done
 CORE=$(ls src/core/*.c)
 AMIGA=$(ls src/amiga/*.c | grep -v -e /fetchtest.c$ -e /net.c$)
 # -fno-common: GCC 6.5 defaults to -fcommon, which puts tentative globals in
-# SHN_COMMON; AROS ELF loader can't resolve COMMON symbols and fails with
+# SHN_COMMON; AROS ELF loader cannot resolve COMMON symbols and fails with
 # ERROR_NOT_EXECUTABLE ("file is not executable").
 CFLAGS="--sysroot=/sdk -std=gnu99 -O2 -fno-common -Isrc"
 LIBS="-L/sdk/lib -lm -lz -lmbedtls -lmbedx509 -lmbedcrypto"
